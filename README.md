@@ -21,6 +21,14 @@ For testing an unmerged revision use a disposable config and specify the branch
 or commit in the package's `version` field. Maki's lockfile takes precedence;
 see [Lua packages](https://maki.sh/docs/packages/).
 
+### Updates and releases
+
+Run `/packupdate maki-agents` in Maki to update a package that tracks `main`.
+The project publishes a SemVer tag and GitHub Release on every merge to
+`main`. Pin a specific release with `version = "v0.1.0"` once available;
+changing an existing pin requires updating its lockfile entry. See the
+[release policy](docs/releases.md) and [GitHub Releases](https://github.com/pedroportasvieira/maki-agents/releases).
+
 ## Usage
 
 Create `~/.config/maki/agents/researcher.md`:

@@ -6,10 +6,12 @@ verified support guarantee. No live Maki run or token benchmark is claimed.
 
 ## Automated checks
 
-From the repository root with Lua 5.4:
+CI runs on pull requests to main, not on release pushes. See the
+[release policy](releases.md). From the repository root with Lua 5.4 and Python 3:
 
 ```sh
 lua5.4 tests/run.lua
+python3 -m unittest discover -s tests -p 'test_version.py'
 find lua plugin tests -name '*.lua' -exec sh -c 'for f do luac5.4 -p "$f" || exit 1; done' sh {} +
 ```
 

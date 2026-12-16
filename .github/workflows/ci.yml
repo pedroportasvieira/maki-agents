@@ -1,7 +1,7 @@
 name: CI
 on:
-  push:
   pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -10,7 +10,26 @@ jobs:
   lua:
     runs-on: ubuntu-latest
     steps:
+      - name: Validate branch name
+        env:
+          BRANCH_NAME: ${{ github.head_ref }}
+        shell: bash
+        run: |
+          pattern='^(feature|bugfix|hotfix|chore|docs|refactor|test)/[a-z0-9]+(-[a-z0-9]+)*$'
+          if [[ ! "$BRANCH_NAME" =~ $pattern ]]; then
+            echo '::error::Invalid branch name. Use feature/, bugfix/, hotfix/, chore/, docs/, refactor/ or test/ followed by a lowercase kebab-case description.'
+            exit 1
+          fi
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate release version
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/version.py --base "$BASE_SHA"
+      - name: Version policy tests
+        run: python3 -m unittest discover -s tests -p 'test_version.py'
       - name: Install Lua
         run: sudo apt-get update && sudo apt-get install -y lua5.4
       - name: Syntax
