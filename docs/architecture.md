@@ -12,7 +12,7 @@ storage.
 | catalog | Discover definitions, resolve precedence, report errors |
 | state | Store and read one immutable persona snapshot per session |
 | session | Open a fresh native session, snapshot persona before interaction |
-| picker | Render and navigate a local list using Maki UI |
+| picker | Size, filter and navigate a compact local list using Maki UI |
 | maki_agents | Register commands, prompt hint and focus event |
 
 Definitions are ordinary text; the native YAML decoder is the only parser.

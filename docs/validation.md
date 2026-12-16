@@ -22,6 +22,8 @@ decoder, session APIs, permissions or TUI.
 
 ## Required live smoke tests
 
+Follow the [interactive smoke procedure](agent-smoke-test.md) for a reproducible custom-agent discovery, activation and resume check.
+
 Use a disposable config, an actual Maki build and a configured model. Record
 Maki version, plugin commit, OS and results with evidence. Do not mark an
 unexecuted check as passed.
@@ -29,9 +31,9 @@ unexecuted check as passed.
 | Check | Expected |
 | --- | --- |
 | Package install, permission approval, reload | Commands registered, no plugin errors |
-| Global and project definitions | Correct listing, source, precedence and validation |
+| Global and project definitions | Correct listing, source, precedence and validation; empty catalogue lists actual roots with status |
 | External directory | Plain Markdown and YAML manifests recognized |
-| Picker | Arrow/j/k, Home/End, Enter, Escape, resize, many agents |
+| Picker | Compact size, literal case-insensitive search, paste, Backspace/Ctrl+U, Up/Down/Ctrl+P/Ctrl+N, Home/End, Enter, Escape, resize, many agents |
 | Direct selection | New primary session, original transcript untouched |
 | Model/thinking | Explicit values and inheritance match native UI; invalid model behavior visible |
 | First and subsequent turns | Only selected persona in system prompt; ordinary sessions unaffected |

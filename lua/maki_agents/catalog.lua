@@ -5,12 +5,19 @@ local M = {}
 -- Higher precedence roots are scanned last. Invalid definitions never
 -- replace valid ones silently: an ambiguous name is blocked instead.
 function M.discover(fs, decode, roots)
-    local agents, errors, blocked = {}, {}, {}
+    local agents, errors, blocked, locations = {}, {}, {}, {}
     for _, root in ipairs(roots) do
         local entries, err = fs.dir(root.path)
+        local location = { path = root.path, scope = root.scope, status = "scanned" }
+        locations[#locations + 1] = location
         if not entries then
             local meta, meta_err = fs.metadata(root.path)
-            if not root.optional or meta or meta_err then
+            if meta or meta_err then
+                location.status = "unreadable"
+            else
+                location.status = "missing"
+            end
+            if not root.optional or location.status == "unreadable" then
                 errors[#errors + 1] = root.path .. ": " .. tostring(err or meta_err or "directory unavailable")
             end
         else
@@ -52,7 +59,7 @@ function M.discover(fs, decode, roots)
     local ordered = {}
     for _, agent in pairs(agents) do ordered[#ordered + 1] = agent end
     table.sort(ordered, function(a, b) return a.name < b.name end)
-    return agents, ordered, errors
+    return agents, ordered, errors, locations
 end
 
 return M
