@@ -35,7 +35,7 @@ unexecuted check as passed.
 | External directory | Plain Markdown and YAML manifests recognized |
 | Picker | Compact size, literal case-insensitive search, paste, Backspace/Ctrl+U, Up/Down/Ctrl+P/Ctrl+N, Home/End, Enter, Escape, resize, many agents |
 | Direct selection | New primary session, original transcript untouched |
-| Model/thinking | Explicit values and inheritance match native UI; invalid model behavior visible |
+| Model/thinking | Explicit values, local overrides and inheritance match native UI; invalid preference file blocks custom selection, unavailable native model behavior visible |
 | First and subsequent turns | Only selected persona in system prompt; ordinary sessions unaffected |
 | Resume/reload | Persona snapshot and indicator survive, including a changed source file |
 | Skills | Native discovery and on-demand loading work; no false restriction |

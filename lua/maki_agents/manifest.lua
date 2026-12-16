@@ -22,6 +22,10 @@ local function scalar(value)
         and trim(value) ~= "" and not value:find("%c")
 end
 
+-- Reuse the manifest's validation for local model preferences.
+M.valid_name = function(value) return identifier(value) and value ~= "default" end
+M.valid_setting = scalar
+
 function M.parse(text, filename, decode)
     if type(text) ~= "string" or #text > 65536 then
         return nil, "definition must be a text file of at most 64 KiB"
@@ -42,7 +46,7 @@ function M.parse(text, filename, decode)
     end
     local name = metadata.name
     if name == nil then name = filename:gsub("%.md$", "") end
-    if not identifier(name) or name == "default" then
+    if not M.valid_name(name) then
         return nil, "invalid or reserved agent name"
     end
     if metadata.mode ~= nil and metadata.mode ~= "primary" then

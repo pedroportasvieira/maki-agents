@@ -154,6 +154,35 @@ Agent Skills using [Maki's native discovery paths](https://maki.sh/docs/skills/)
 Maki resolves model and thinking settings; an unavailable model may fall
 back according to its own session behavior.
 
+### Local model preferences
+
+Keep shared personas independent of provider choices. Optionally create
+`agent-models.yaml` in the Maki global config directory (usually
+`~/.config/maki/agent-models.yaml`):
+
+```yaml
+researcher:
+  model: provider/model
+  thinking: medium
+reviewer:
+  thinking: high
+```
+
+Keys are discovered agent names. Only `model` and `thinking` are supported.
+Each specified field overrides the selected definition's frontmatter;
+omitted fields keep the definition's setting, and `inherit` explicitly
+clears a definition setting to use Maki's native default. Unknown agent
+names are permitted so preferences survive library changes. The file is
+read afresh by `/agent`; the picker displays the effective values. Existing
+sessions and persona files are untouched. No custom loader is required.
+
+An absent file is normal. Invalid or unreadable preferences block custom
+agent selection with a visible error instead of silently ignoring the
+intended model. `/agent default` still works. Model identifiers and supported
+thinking levels are resolved by Maki, which may fall back on unavailable
+models; verify the native session indicator. This is a Maki-local
+configuration, not a cross-harness standard.
+
 ### Session semantics
 
 The selected persona is snapshotted in Maki's per-session plugin data as

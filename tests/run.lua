@@ -464,5 +464,107 @@ test("missing shared directories are optional and visible in diagnostics", funct
     for _, location in ipairs(locations) do equal(location.status, "missing") end
 end)
 
+local Preferences = require("maki_agents.preferences")
+
+test("local preferences override individual settings without changing persona", function()
+    local a = plain(); a.model = "original/model"; a.thinking = "high"
+    local b = plain(); b.name = "other"; b.thinking = "high"
+    local profiles = assert(Preferences.parse("profile", function()
+        return {reviewer={model="custom/model"}, other={thinking="inherit"}}
+    end))
+    Preferences.apply({a,b}, profiles)
+    equal(a.model,"custom/model"); equal(a.thinking,"high")
+    equal(a.body,"You are a reviewer.")
+    equal(b.thinking,nil)
+end)
+
+test("preferences reject malformed or unsupported values", function()
+    for _, value in ipairs({
+        {default={model="a"}},
+        {["bad/name"]={model="a"}},
+        {reviewer={tools={}}},
+        {reviewer={thinking=3}},
+        {reviewer={model=""}},
+        {reviewer={model="a\nb"}},
+        {reviewer="model"},
+    }) do
+        local result = Preferences.parse("data", function() return value end)
+        equal(result,nil)
+    end
+    equal(Preferences.parse("data",function() error("bad yaml") end),nil)
+end)
+
+test("optional preferences load dynamically from native config", function()
+    local h, files = fake()
+    h.env = {config_dir=function() return "/custom/config" end}
+    h.yaml = {decode=function(text)
+        if text == "first" then return {reviewer={model="provider/first"}} end
+        if text == "second" then return {reviewer={model="provider/second"}} end
+        return nil,"bad yaml"
+    end}
+    equal(next(assert(Preferences.load(h))),nil)
+    local path = "/custom/config/agent-models.yaml"
+    files[path]="first"
+    equal(assert(Preferences.load(h)).reviewer.model,"provider/first")
+    files[path]="second"
+    equal(assert(Preferences.load(h)).reviewer.model,"provider/second")
+    files[path]="bad"
+    local result, err = Preferences.load(h)
+    equal(result,nil); assert(err:find(path,1,true))
+end)
+
+test("preferences apply to native session creation and not existing sessions", function()
+    local h, files, directories, sessions = fake()
+    local commands, flashes = {}, {}
+    h.env={config_dir=function() return "/config" end}
+    h.uv={os_homedir=function() return "/home/test" end,cwd=function() return "/product" end}
+    h.fs.root=function() return "/product" end
+    h.fs.normalize=function(path) return path end
+    h.yaml={decode=function(text)
+        if text == "one" then return {reviewer={model="provider/one",thinking="medium"}} end
+        if text == "two" then return {reviewer={model="provider/two",thinking="high"}} end
+        return nil,"bad yaml"
+    end}
+    h.log.info=function() end
+    h.api={
+        register_command=function(spec) commands[spec.name]=spec end,
+        register_prompt_hint=function() end,
+        create_autocmd=function() end,
+    }
+    h.ui={
+        status_segment=function() end,
+        flash=function(msg) flashes[#flashes+1]=msg end,
+    }
+    local source="/home/test/.agents/agents/reviewer.md"
+    directories["/home/test/.agents/agents"]={{"reviewer.md","link"}}
+    files[source]="Canonical persona"
+    local path="/config/agent-models.yaml"
+    files[path]="one"
+    _G.maki=h
+    local ok,err=pcall(function()
+        package.loaded["maki_agents"]=nil
+        require("maki_agents").setup()
+        local command=commands["/agent"].handler
+        command({fargs={"reviewer"}})
+        equal(sessions[1].model,"provider/one")
+        equal(sessions[1].thinking,"medium")
+        files[path]="two"
+        command({fargs={"reviewer"}})
+        equal(sessions[2].model,"provider/two")
+        equal(sessions[2].thinking,"high")
+        equal(sessions[1].model,"provider/one")
+        equal(files[source],"Canonical persona")
+        files[path]="bad"
+        command({fargs={"reviewer"}})
+        equal(#sessions,2)
+        assert(flashes[#flashes]:find("Invalid agent model preferences",1,true))
+        command({fargs={"default"}})
+        equal(#sessions,3); equal(sessions[3].model,nil)
+    end)
+    _G.maki=nil
+    package.loaded["maki_agents"]=nil
+    assert(ok,err)
+end)
+
 print(string.format("%d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

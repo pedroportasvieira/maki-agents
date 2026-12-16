@@ -11,6 +11,7 @@ storage.
 | manifest | Decode and validate the Markdown/YAML contract, construct a prompt |
 | paths | Resolve dynamic shared and Maki-specific global/project roots |
 | catalog | Discover definitions, resolve precedence, report errors |
+| preferences | Read and validate optional local model/thinking overrides |
 | state | Store and read one immutable persona snapshot per session |
 | session | Open a fresh native session, snapshot persona before interaction |
 | picker | Size, filter and navigate a compact local list using Maki UI |
@@ -39,6 +40,12 @@ and project definitions. Skills use the native Maki mechanism, not a
 second catalogue. Shared directory conventions do not imply compatibility
 with every harness's manifest or permissions. Do not ignore unsupported
 security-related fields to make a foreign agent appear compatible.
+
+Local model preferences are applied after persona discovery, in memory,
+without modifying source definitions or snapshots. The Maki config's
+`agent-models.yaml` accepts only model/thinking overrides, independently for
+each field. Invalid preferences block custom selection; native default
+sessions remain available. No provider-specific settings are hardcoded.
 
 ## Failure behavior
 
