@@ -20,8 +20,8 @@ For example, from 0.1.0 the next valid versions are 0.1.1, 0.2.0 or 1.0.0.
 The initial version is 0.1.0. Refresh the branch and bump again if another
 PR changes the base version before merge.
 
-The CI workflow runs only on pull requests to main. It validates the version
-increment, rejects an already existing tag, checks Lua syntax, and runs the
+The CI workflow runs only on pull requests to main. It validates the [branch naming convention](../CONTRIBUTING.md#branch-naming-required),
+the version increment, rejects an already existing tag, checks Lua syntax, and runs the
 Lua and version-policy tests. Require the `lua` CI check and up-to-date
 branches before merging (repository protection settings are managed
 separately). Use PRs for all changes; do not bypass CI with direct pushes.
