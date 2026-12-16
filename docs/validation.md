@@ -10,7 +10,7 @@ From the repository root with Lua 5.4:
 
 ```sh
 lua5.4 tests/run.lua
-find lua plugin tests -name '*.lua' -exec luac5.4 -p '{}' ';'
+find lua plugin tests -name '*.lua' -exec sh -c 'for f do luac5.4 -p "$f" || exit 1; done' sh {} +
 ```
 
 The test runner exercises the parser with an injected decoder, discovery,

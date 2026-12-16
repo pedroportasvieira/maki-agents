@@ -40,11 +40,12 @@ function M.parse(text, filename, decode)
     for key in pairs(metadata) do
         if not fields[key] then return nil, "unsupported frontmatter field: " .. tostring(key) end
     end
-    local name = metadata.name or filename:gsub("%.md$", "")
+    local name = metadata.name
+    if name == nil then name = filename:gsub("%.md$", "") end
     if not identifier(name) or name == "default" then
         return nil, "invalid or reserved agent name"
     end
-    if metadata.mode and metadata.mode ~= "primary" then
+    if metadata.mode ~= nil and metadata.mode ~= "primary" then
         return nil, "only primary agents are supported"
     end
     for _, key in ipairs({ "description", "model", "thinking" }) do

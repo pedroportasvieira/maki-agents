@@ -9,8 +9,9 @@ function M.discover(fs, decode, roots)
     for _, root in ipairs(roots) do
         local entries, err = fs.dir(root.path)
         if not entries then
-            if not root.optional then
-                errors[#errors + 1] = root.path .. ": " .. tostring(err)
+            local meta, meta_err = fs.metadata(root.path)
+            if not root.optional or meta or meta_err then
+                errors[#errors + 1] = root.path .. ": " .. tostring(err or meta_err or "directory unavailable")
             end
         else
             table.sort(entries, function(a, b) return a[1] < b[1] end)
@@ -20,7 +21,13 @@ function M.discover(fs, decode, roots)
                 if (kind == "file" or kind == "link") and filename:match("%.md$")
                     and not filename:find("[/\\]") then
                     local path = fs.joinpath(root.path, filename)
-                    local content, read_err = fs.read(path)
+                    local meta, read_err = fs.metadata(path)
+                    local content
+                    if meta and meta.is_file and meta.size <= 65536 then
+                        content, read_err = fs.read(path)
+                    else
+                        read_err = read_err or "not a regular definition file of at most 64 KiB"
+                    end
                     local agent, parse_err
                     if content then agent, parse_err = Manifest.parse(content, filename, decode) end
                     if not agent then

@@ -22,8 +22,14 @@ function M.load(host, id)
     if not id then return nil end
     local path, err = location(host, id)
     if not path then return nil, err end
-    local text = host.fs.read(path)
-    if not text then return nil end -- ordinary Maki sessions have no snapshot
+    local meta, meta_err = host.fs.metadata(path)
+    if meta_err then return nil, meta_err end
+    if not meta then return nil end -- ordinary Maki sessions have no snapshot
+    if not meta.is_file or meta.size > 131072 then
+        return nil, "invalid agent session snapshot file"
+    end
+    local text, read_err = host.fs.read(path)
+    if not text then return nil, read_err or "cannot read agent snapshot" end
     local name, prompt = text:match("^([a-z0-9%-]+)\n(.+)$")
     if not name or #name > 64 or #text > 131072 then
         return nil, "invalid agent session snapshot"

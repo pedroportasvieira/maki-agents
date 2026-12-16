@@ -16,9 +16,10 @@ function M.open(host, agents, errors, on_select)
         footer = { { "↑/↓", "select" }, { "Enter", "new session" }, { "Esc", "close" } },
     })
     local index = 1
+    local window_height = win.height
 
     local function draw()
-        local height = math.max(1, win.height - 4)
+        local height = math.max(1, window_height - 4)
         local first = math.max(1, math.min(index, #items - height + 1))
         if index < first then first = index end
         local lines = {
@@ -44,6 +45,7 @@ function M.open(host, agents, errors, on_select)
             while true do
                 local event = win:recv()
                 if not event or event.type == "close" then break end
+                if event.type == "resize" and event.height then window_height = event.height end
                 if event.type == "key" then
                     local key = event.key
                     if key == "<Esc>" or key == "q" then break end

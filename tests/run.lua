@@ -40,21 +40,28 @@ test("native skill names are hints only", function()
     assert(prompt:find("review", 1, true)); assert(prompt:find(a.path, 1, true))
 end)
 
+local fake_count = 0
 local function fake()
+    fake_count = fake_count + 1
+    local prefix = "s" .. fake_count .. "-"
     local files, directories, sessions, events = {}, {}, {}, {}
     local host = {
         fs = {
             joinpath = function(...) return table.concat({...}, "/") end,
             dir = function(path) return directories[path] end,
             read = function(path) return files[path] end,
+            metadata = function(path)
+                if files[path] then return { is_file = true, size = #files[path] } end
+                if directories[path] then return { is_dir = true } end
+            end,
             mkdir = function() return true end,
             atomic_write = function(path, value) files[path] = value; events[#events+1] = "save"; return true end,
         },
         session = {
             data_dir = function(opts) return "/state/" .. opts.session end,
             new = function(opts)
-                equal(opts.focus, false); equal(opts.prompt, nil)
-                local id = "s" .. tostring(#sessions + 1)
+                equal(opts.focus, true); equal(opts.prompt, nil)
+                local id = prefix .. tostring(#sessions + 1)
                 sessions[#sessions+1] = opts
                 events[#events+1] = "new"
                 return id
@@ -90,11 +97,11 @@ test("duplicates and invalid overrides", function()
     by_name = Catalog.discover(h.fs, decode, {{path="/project",scope="project"}})
     equal(by_name.reviewer, nil)
 end)
-test("save before focus, model and thinking", function()
+test("native focused empty session, model and thinking", function()
     local h, _, _, sessions, events = fake()
     local agent = plain(); agent.model = "provider/model"; agent.thinking = "high"
-    equal(Session.start(h, agent), "s1")
-    equal(table.concat(events, ","), "new,save,focus:s1")
+    assert(Session.start(h, agent))
+    equal(table.concat(events, ","), "new,save")
     equal(sessions[1].model, "provider/model"); equal(sessions[1].thinking, "high")
 end)
 test("session isolation and immutable snapshot", function()
@@ -108,18 +115,71 @@ test("session isolation and immutable snapshot", function()
     equal(Session.hint(h, {session_id=normal}), "")
     equal(Session.hint(h, nil), "")
 end)
-test("failed write does not focus new session", function()
+test("failed write does not delete the visible new session", function()
     local h, _, _, _, events = fake()
     h.fs.atomic_write = function() return nil, "disk error" end
-    local id, err = Session.start(h, plain())
+    local id, err, failed_id = Session.start(h, plain())
     equal(id, nil); assert(err:find("disk error", 1, true))
-    equal(table.concat(events, ","), "new,delete:s1")
+    assert(failed_id); equal(table.concat(events, ","), "new")
+    assert(Session.hint(h, {session_id=failed_id}):find("activation failed", 1, true))
 end)
 test("corrupted snapshot reported", function()
     local h, f = fake()
     f["/state/s1/primary-agent-v1"] = "invalid"
     local record, err = State.load(h, "s1")
     equal(record, nil); assert(err)
+end)
+
+test("unreadable existing snapshot is not treated as normal", function()
+    local h, f = fake()
+    local id = assert(Session.start(h, plain()))
+    h.fs.read = function() return nil, "permission denied" end
+    local record, err = State.load(h, id)
+    equal(record, nil); equal(err, "permission denied")
+end)
+
+local Picker = require("maki_agents.picker")
+local function picker_host(keys)
+    local closed, rows = false, {}
+    local i = 0
+    local win = {
+        height = 8,
+        recv = function()
+            i = i + 1
+            if keys[i] then return {type="key", key=keys[i]} end
+        end,
+        close = function() closed = true end,
+    }
+    local host = {
+        ui = {
+            buf = function() return { set_lines = function(_, lines) rows = lines end } end,
+            open_win = function() return win end,
+            flash = function() error("unexpected picker error") end,
+        },
+        async = { spawn = function(fn) fn() end },
+        log = { error = function(err) error(err) end },
+    }
+    return host, function() return closed, rows end
+end
+
+test("picker selects agent, not a model turn", function()
+    local host, info = picker_host({"<Down>", "<CR>"})
+    local selected
+    local a = plain(); a.scope = "user"
+    Picker.open(host, {a}, {}, function(agent) selected = agent.name end)
+    equal(selected, "reviewer")
+    local closed = info(); equal(closed, true)
+end)
+test("picker cancellation has no selection", function()
+    local host, info = picker_host({"<Esc>"})
+    Picker.open(host, {}, {}, function() error("must not select") end)
+    local closed = info(); equal(closed, true)
+end)
+test("picker supports native default", function()
+    local host = picker_host({"<CR>"})
+    local selected
+    Picker.open(host, {}, {}, function(agent) selected = agent.name end)
+    equal(selected, "default")
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))

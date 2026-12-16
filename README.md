@@ -112,8 +112,9 @@ back according to its own session behavior.
 
 ### Session semantics
 
-The selected persona is snapshotted in Maki's per-session plugin data before
-the new chat is focused. Resuming the same chat does not depend on the
+The selected persona is snapshotted in Maki's per-session plugin data as
+the new blank chat opens. Wait for the activation confirmation before sending
+the first message. The plugin never submits that message automatically. Resuming the same chat does not depend on the
 original file still existing. Changes apply to new sessions, not existing
 snapshots. Native settings, permission prompts, tools, project instructions,
 compaction and caching remain controlled by Maki. No separate agent runtime,

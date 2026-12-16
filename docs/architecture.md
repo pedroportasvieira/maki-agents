@@ -11,7 +11,7 @@ storage.
 | manifest | Decode and validate the Markdown/YAML contract, construct a prompt |
 | catalog | Discover definitions, resolve precedence, report errors |
 | state | Store and read one immutable persona snapshot per session |
-| session | Create a fresh native session, save state before focus |
+| session | Open a fresh native session, snapshot persona before interaction |
 | picker | Render and navigate a local list using Maki UI |
 | maki_agents | Register commands, prompt hint and focus event |
 
@@ -31,17 +31,20 @@ are activated only by selection, not automatically on entry.
 ## Failure behavior
 
 Invalid definitions do not become agents. Duplicate names in a directory
-are blocked. A new session is created unfocused and the snapshot is written
-atomically before focus; if writing fails, only that newly created empty
-session is eligible for cleanup. If focus fails, report it and preserve the
-created session. No previous session is modified.
+are blocked. The host requires a blank session to open focused. The plugin immediately
+persists its persona, without submitting a prompt, then confirms activation.
+If writing fails, the new tab remains visible with an error; no session is
+deleted. A temporary in-memory failure marker prevents treating activation
+as successful in the running process. No previous session is modified.
+Atomic creation plus persona attachment is not a native API guarantee;
+wait for confirmation before entering the first message.
 
 Native model resolution, skill discovery and permission enforcement are
 outside the plugin. The host can fall back on model selection; the plugin
-does not claim to enforce a model allowlist. If plugin state is unreadable,
-the host may not be able to distinguish an ordinary session from a damaged
-snapshot. This limitation requires live validation and may warrant a native
-session metadata API in the future.
+does not claim to enforce a model allowlist. Missing state denotes a normal session; existing but unreadable or damaged
+snapshots produce an error hint. A removed snapshot cannot be distinguished
+from a normal session without additional native metadata. That limitation,
+and activation timing, require live validation.
 
 ## Non-goals
 

@@ -44,8 +44,11 @@ function M.setup(opts)
     end
 
     local function select_agent(agent)
-        local ok, id, err = pcall(Session.start, maki, agent.name ~= "default" and agent or nil)
+        local ok, id, err, failed_id = pcall(Session.start, maki, agent.name ~= "default" and agent or nil)
         if not ok or not id then
+            if failed_id then
+                maki.ui.status_segment({ id = "primary-agent", session = failed_id, text = "agent:failed" })
+            end
             maki.ui.flash("Cannot start agent: " .. tostring(ok and err or id))
             return
         end
