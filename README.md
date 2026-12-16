@@ -31,7 +31,8 @@ changing an existing pin requires updating its lockfile entry. See the
 
 ## Usage
 
-Create `~/.config/maki/agents/researcher.md`:
+Create `~/.agents/agents/researcher.md` (shared global) or
+`~/.config/maki/agents/researcher.md` (Maki-specific global):
 
 ```markdown
 ---
@@ -71,20 +72,44 @@ the model. The plugin does not make model requests or register LLM tools.
 
 ### Discovery and external libraries
 
-Agents are read afresh when opening the picker or selecting a name:
+Agents are read afresh when opening the picker or selecting a name. The
+default installation needs no additional Lua configuration.
 
-1. Global: the Maki config directory's `agents/`.
-2. Optional configured directories, in the order provided.
-3. Project: `.maki/agents/` at the Git root (or working directory if no Git root).
+| Precedence (low to high) | Agent directory | Scope |
+| --- | --- | --- |
+| 1 | `~/.agents/agents/` | Shared global |
+| 2 | `<Maki config>/agents/` (usually `~/.config/maki/agents/`) | Maki global |
+| 3 | Optional configured directories, in order | External libraries |
+| 4 | `<project>/.agents/agents/` | Shared project |
+| 5 | `<project>/.maki/agents/` | Maki project |
 
-Later roots take precedence over earlier ones. Duplicate names inside a
-single directory are rejected; malformed definitions are reported in the log.
-The picker displays the source and selected model/thinking. Project personas
-are not activated automatically; select only definitions you trust. Set
-`project_agents = false` to disable project discovery.
+Project paths are relative to the Git root, or the working directory outside
+Git (not the user's home). Only direct Markdown files are scanned. The home
+and Maki config paths come from native APIs, not fixed user paths.
 
-Use the documented custom package loader to reference a shared library
-without copying personas:
+Later valid definitions take precedence over earlier ones. Duplicate names
+within a directory and invalid overrides are blocked and reported in the log.
+Missing standard directories are normal, not errors. The picker displays
+source scope and selected model/thinking. Project personas are not activated
+automatically; select only definitions you trust. Set `project_agents = false`
+to disable both project agent locations.
+
+The shared paths are a portability convention, not a standardized agent
+manifest. For interoperability use the common Markdown persona format and
+supported frontmatter fields. The plugin does not auto-import other harnesses'
+private directories or silently ignore their tool/permission restrictions.
+Use Maki-specific definitions when a persona requires Maki-only settings.
+
+Skills remain entirely managed by Maki. Its native discovery already covers
+`~/.agents/skills/`, `~/.config/maki/skills/`, `.agents/skills/`,
+`.maki/skills/` and additional compatibility paths. See
+[Maki skill discovery](https://maki.sh/docs/skills/). Do not duplicate its
+skill scanning or loading in this plugin.
+
+### Optional external libraries
+
+The custom package loader remains available for nonstandard directories,
+but is not needed for shared or Maki-specific paths:
 
 ```lua
 maki.pack.add({
@@ -104,8 +129,12 @@ maki.pack.add({
 
 Use one package declaration, not both examples. Relative persona references
 are interpreted by the model from the original definition directory; the
-plugin does not expand or execute includes. A plain Markdown file without
-frontmatter is supported (the filename supplies the name).
+plugin does not expand or execute includes. Symlinked Markdown definitions
+are supported when the host can read their targets; relative references
+are based on the discovered path, not a guaranteed resolved symlink target.
+Keep referenced resources accessible at that path or provide explicit paths
+in the persona. A plain Markdown file without frontmatter is supported
+(the filename supplies the name).
 
 ### Manifest
 

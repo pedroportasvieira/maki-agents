@@ -9,6 +9,7 @@ storage.
 | Module | Responsibility |
 | --- | --- |
 | manifest | Decode and validate the Markdown/YAML contract, construct a prompt |
+| paths | Resolve dynamic shared and Maki-specific global/project roots |
 | catalog | Discover definitions, resolve precedence, report errors |
 | state | Store and read one immutable persona snapshot per session |
 | session | Open a fresh native session, snapshot persona before interaction |
@@ -27,6 +28,17 @@ only. Filesystem writes are restricted by implementation to its session data;
 this is not a sandbox claim. The plugin does not change permissions or
 register tools. Project definitions can contain arbitrary instructions; they
 are activated only by selection, not automatically on entry.
+
+## Portability
+
+Discovery includes shared `.agents/agents` and native Maki locations at
+both global and project scope. Project definitions override global ones;
+Maki-specific definitions override shared ones within the same scope.
+Explicit extra directories retain their existing priority between global
+and project definitions. Skills use the native Maki mechanism, not a
+second catalogue. Shared directory conventions do not imply compatibility
+with every harness's manifest or permissions. Do not ignore unsupported
+security-related fields to make a foreign agent appear compatible.
 
 ## Failure behavior
 

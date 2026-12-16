@@ -339,7 +339,7 @@ test("registered command discovers, activates and resumes a custom agent", funct
     local h, files, directories, sessions = fake()
     local commands, hint, focus, statuses, flashes = {}, nil, nil, {}, {}
     h.env = {config_dir=function() return "/config" end}
-    h.uv = {cwd=function() return "/product" end}
+    h.uv = {cwd=function() return "/product" end, os_homedir=function() return "/home/test" end}
     h.fs.root = function() return "/product" end
     h.fs.normalize = function(path) return path end
     h.yaml = {decode=decode}
@@ -353,8 +353,8 @@ test("registered command discovers, activates and resumes a custom agent", funct
         status_segment=function(spec) statuses[spec.session]=spec end,
         flash=function(msg) flashes[#flashes+1]=msg end,
     }
-    directories["/config/agents"] = {{"reviewer.md","file"}}
-    files["/config/agents/reviewer.md"] = "CUSTOM-REVIEWER: investigate defects."
+    directories["/home/test/.agents/agents"] = {{"reviewer.md","link"}}
+    files["/home/test/.agents/agents/reviewer.md"] = "CUSTOM-REVIEWER: investigate defects."
     _G.maki = h
     local ok, err = pcall(function()
         package.loaded["maki_agents"] = nil
@@ -365,7 +365,7 @@ test("registered command discovers, activates and resumes a custom agent", funct
         local sid
         for id, status in pairs(statuses) do if status.text == "agent:reviewer" then sid=id end end
         assert(sid); assert(hint({session_id=sid}):find("CUSTOM-REVIEWER", 1, true))
-        files["/config/agents/reviewer.md"] = nil
+        files["/home/test/.agents/agents/reviewer.md"] = nil
         -- A fresh module instance reads saved state, not the removed source.
         package.loaded["maki_agents.session"] = nil
         local resumed = require("maki_agents.session")
@@ -384,6 +384,84 @@ test("registered command discovers, activates and resumes a custom agent", funct
     _G.maki = nil
     package.loaded["maki_agents"] = nil
     assert(ok, err)
+end)
+
+local Paths = require("maki_agents.paths")
+local function path_host(home, config, cwd, root)
+    local h, files, directories = fake()
+    h.uv = {os_homedir=function() return home end, cwd=function() return cwd end}
+    h.env = {config_dir=function() return config end}
+    h.fs.root = function() return root end
+    h.fs.normalize = function(path)
+        if home and path:sub(1,2) == "~/" then return home .. path:sub(2) end
+        return path
+    end
+    return h, files, directories
+end
+
+test("automatic shared and Maki paths use dynamic home and config", function()
+    local h = path_host("/home/other", "/custom/config/maki", "/repo/src", "/repo")
+    local roots = Paths.roots(h, {directories={"~/library/agents"}})
+    local expected = {
+        "/home/other/.agents/agents", "/custom/config/maki/agents",
+        "/home/other/library/agents", "/repo/.agents/agents", "/repo/.maki/agents",
+    }
+    equal(#roots, #expected)
+    for i, path in ipairs(expected) do equal(roots[i].path, path) end
+    equal(roots[1].scope, "shared-global"); equal(roots[4].scope, "shared-project")
+    equal(roots[3].optional, false)
+end)
+
+test("project discovery disabled and non-Git project handling", function()
+    local h = path_host("/home/other", "/config", "/work", nil)
+    local roots = Paths.roots(h, {project_agents=false})
+    equal(#roots, 2)
+    roots = Paths.roots(h, {})
+    equal(roots[3].path, "/work/.agents/agents")
+    equal(roots[4].path, "/work/.maki/agents")
+end)
+
+test("home is not a project and paths are deduplicated", function()
+    local h = path_host("/home/other", "/config", "/home/other", nil)
+    local roots = Paths.roots(h, {directories={"/home/other/.agents/agents"}})
+    equal(#roots, 2)
+    equal(roots[2].scope, "configured")
+    equal(roots[2].path, "/home/other/.agents/agents")
+end)
+
+test("missing home or config does not invent a directory", function()
+    local h = path_host(nil, nil, nil, nil)
+    equal(#Paths.roots(h, {}), 0)
+end)
+
+test("all four standard scopes discover agents and project Maki wins", function()
+    local h, files, directories = path_host("/home/other", "/config", "/repo", "/repo")
+    local roots = Paths.roots(h, {})
+    local names = {"shared-global", "maki-global", "shared-project", "maki-project"}
+    for i, root in ipairs(roots) do
+        directories[root.path] = {{names[i]..".md", "file"}, {"common.md", "link"}}
+        files[root.path.."/"..names[i]..".md"] = "Persona " .. names[i]
+        files[root.path.."/common.md"] = "Persona " .. names[i]
+    end
+    local by_name, ordered, errors = Catalog.discover(h.fs, decode, roots)
+    equal(#ordered, 5); equal(#errors, 0)
+    for _, name in ipairs(names) do assert(by_name[name]) end
+    equal(by_name.common.body, "Persona maki-project")
+    -- Removing the highest-priority definition falls back to the shared project.
+    directories[roots[4].path] = {{"maki-project.md", "file"}}
+    by_name = Catalog.discover(h.fs, decode, roots)
+    equal(by_name.common.body, "Persona shared-project")
+    -- Global-only operation still loads shared and Maki global definitions.
+    by_name = Catalog.discover(h.fs, decode, Paths.roots(h, {project_agents=false}))
+    equal(by_name.common.body, "Persona maki-global")
+    equal(by_name["shared-project"], nil)
+end)
+
+test("missing shared directories are optional and visible in diagnostics", function()
+    local h = path_host("/home/other", "/config", "/repo", "/repo")
+    local _, ordered, errors, locations = Catalog.discover(h.fs, decode, Paths.roots(h, {}))
+    equal(#ordered, 0); equal(#errors, 0); equal(#locations, 4)
+    for _, location in ipairs(locations) do equal(location.status, "missing") end
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))

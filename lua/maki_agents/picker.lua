@@ -51,7 +51,13 @@ local function wrap(rows, ui, text, width, style)
     until text == ""
 end
 
-local scope_labels = { user = "Global", project = "Project", configured = "Configured" }
+local scope_labels = {
+    ["shared-global"] = "Global · shared",
+    user = "Global · Maki",
+    configured = "Configured",
+    ["shared-project"] = "Project · shared",
+    project = "Project · Maki",
+}
 local status_labels = { missing = "not created", unreadable = "unreadable", scanned = "scanned" }
 
 local function empty_content(ui, width, locations, errors)
@@ -171,7 +177,7 @@ function M.open(host, agents, errors, locations, on_select)
                 local prefix = i == index and "› " or "  "
                 local name = prefix .. item.name
                 local suffix = item.scope == "built-in" and ("  " .. item.description)
-                    or ("  [" .. item.scope .. "]  " .. item.description)
+                    or ("  [" .. (scope_labels[item.scope] or item.scope) .. "]  " .. item.description)
                 if i == index then
                     add(name .. suffix, "item_selected")
                 elseif #lines < height then
