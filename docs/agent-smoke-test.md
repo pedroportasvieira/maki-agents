@@ -9,7 +9,8 @@ enabled; record the Maki version and exact package revision.
    available without a search box, counts, model or persona details. Resize
    the terminal and scroll with Up/Down or Home/End to read every path;
    long paths must wrap without truncation.
-2. In the actual global directory shown by the picker, create a file named
+2. In the shared global directory (`~/.agents/agents/`) shown by the picker,
+   create a file named
    `smoke-researcher.md` containing the following definition:
 
    ```markdown

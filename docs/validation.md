@@ -31,7 +31,7 @@ unexecuted check as passed.
 | Check | Expected |
 | --- | --- |
 | Package install, permission approval, reload | Commands registered, no plugin errors |
-| Global and project definitions | Correct listing, source, precedence and validation; empty catalogue shows full paths and status in a separate scrollable help section |
+| Global and project definitions | Shared and Maki-specific paths discovered without extra configuration; correct precedence and source, optional missing roots, empty catalogue shows full paths and status |
 | External directory | Plain Markdown and YAML manifests recognized |
 | Picker | Compact size, literal case-insensitive search, paste, Backspace/Ctrl+U, Up/Down/Ctrl+P/Ctrl+N, Home/End, Enter, Escape, resize, many agents |
 | Direct selection | New primary session, original transcript untouched |

@@ -3,6 +3,7 @@ local Catalog = require("maki_agents.catalog")
 local Session = require("maki_agents.session")
 local State = require("maki_agents.state")
 local Picker = require("maki_agents.picker")
+local Paths = require("maki_agents.paths")
 
 local M = {}
 local initialized = false
@@ -17,17 +18,7 @@ function M.setup(opts)
 
     local function catalog()
         local fs = maki.fs
-        local roots = {}
-        local config = maki.env.config_dir()
-        if config then roots[#roots + 1] = { path = fs.joinpath(config, "agents"), scope = "user", optional = true } end
-        for _, path in ipairs(dirs) do
-            roots[#roots + 1] = { path = fs.normalize(path), scope = "configured" }
-        end
-        local cwd = maki.uv.cwd()
-        if cwd and opts.project_agents ~= false then
-            local root = fs.root(cwd, ".git") or cwd
-            roots[#roots + 1] = { path = fs.joinpath(root, ".maki", "agents"), scope = "project", optional = true }
-        end
+        local roots = Paths.roots(maki, opts)
         local by_name, ordered, errors, locations = Catalog.discover(fs, maki.yaml.decode, roots)
         for _, err in ipairs(errors) do maki.log.warn("maki-agents: " .. err) end
         if #ordered == 0 then
