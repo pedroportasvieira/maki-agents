@@ -31,7 +31,7 @@ unexecuted check as passed.
 | Check | Expected |
 | --- | --- |
 | Package install, permission approval, reload | Commands registered, no plugin errors |
-| Global and project definitions | Correct listing, source, precedence and validation; empty catalogue lists actual roots with status |
+| Global and project definitions | Correct listing, source, precedence and validation; empty catalogue shows full paths and status in a separate scrollable help section |
 | External directory | Plain Markdown and YAML manifests recognized |
 | Picker | Compact size, literal case-insensitive search, paste, Backspace/Ctrl+U, Up/Down/Ctrl+P/Ctrl+N, Home/End, Enter, Escape, resize, many agents |
 | Direct selection | New primary session, original transcript untouched |

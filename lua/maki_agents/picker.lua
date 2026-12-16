@@ -9,8 +9,6 @@ local function default_agent()
     return { name = "default", description = "Standard Maki conversation", scope = "built-in" }
 end
 
--- Agent identifiers are ASCII; literal, case-insensitive matching is enough.
--- No fuzzy matcher or model call is required for catalogue navigation.
 function M.filter(items, query)
     local matches = {}
     local needle = query:lower()
@@ -22,17 +20,7 @@ function M.filter(items, query)
     return matches
 end
 
-function M.dimensions(terminal, count, location_count, has_errors)
-    local diagnostics = count == 1 and (location_count + 2) or 0
-    local desired = 5 + count + diagnostics + (has_errors and 1 or 0)
-    return {
-        width = math.max(1, math.min(MAX_WIDTH, terminal.cols - 4)),
-        height = math.max(1, math.min(MAX_HEIGHT, terminal.rows - 4, desired)),
-    }
-end
-
 local function append_query(query, text)
-    -- Accept only identifier characters; the query remains safe to render.
     return (query .. text:gsub("[^a-zA-Z0-9%-]", "")):sub(1, MAX_QUERY)
 end
 
@@ -40,35 +28,107 @@ local function styled(text, style)
     return { { text, style } }
 end
 
+local function fit(ui, text, width)
+    if ui.display_width(text) <= width then return text end
+    if width <= 1 then return ui.truncate_text(text, width).head end
+    return ui.truncate_text(text, width - 1).head .. "…"
+end
+
+-- Keep every path character: wrap instead of truncating diagnostics.
+-- The viewport can scroll through every wrapped row.
+local function wrap(rows, ui, text, width, style)
+    width = math.max(1, width)
+    repeat
+        local part = ui.truncate_text(text, width)
+        if part.head == "" and part.tail ~= "" then
+            -- A very narrow viewport cannot fit a wide glyph. Preserve the
+            -- remaining text in the buffer rather than looping forever.
+            rows[#rows + 1] = styled(text, style)
+            return
+        end
+        rows[#rows + 1] = styled(part.head, style)
+        text = part.tail
+    until text == ""
+end
+
+local scope_labels = { user = "Global", project = "Project", configured = "Configured" }
+local status_labels = { missing = "not created", unreadable = "unreadable", scanned = "scanned" }
+
+local function empty_content(ui, width, locations, errors)
+    local rows = {}
+    wrap(rows, ui, "No custom agents found", width, "bold")
+    wrap(rows, ui, "Create a Markdown (.md) definition in:", width, "dim")
+    if #locations > 0 then rows[#rows + 1] = styled("", "dim") end
+    for _, location in ipairs(locations) do
+        local label = (scope_labels[location.scope] or location.scope)
+            .. " · " .. (status_labels[location.status] or location.status)
+        wrap(rows, ui, label, width, "bold")
+        wrap(rows, ui, location.path, width, "dim")
+    end
+    if #locations == 0 then
+        wrap(rows, ui, "No search directories available; check configuration.", width, "dim")
+    end
+    if #errors > 0 then
+        rows[#rows + 1] = styled("", "dim")
+        wrap(rows, ui, string.format("%d discovery error(s) — see Maki log", #errors), width, "bold")
+    end
+    return rows
+end
+
 -- Local UI only. Never submits a message or registers an LLM tool.
 function M.open(host, agents, errors, locations, on_select)
+    local ui = host.ui
     local items = { default_agent() }
     for _, agent in ipairs(agents) do items[#items + 1] = agent end
     local empty_catalog = #agents == 0
-    local size = M.dimensions(host.ui.terminal_size(), #items, #locations, #errors > 0)
+    local terminal = ui.terminal_size()
+    local outer_width = math.max(1, math.min(MAX_WIDTH, terminal.cols - 4))
+    -- Window options include the border; win.height is the content height.
+    local desired = empty_catalog
+        and (4 + #empty_content(ui, math.max(1, outer_width - 2), locations, errors))
+        or (8 + #items + (#errors > 0 and 1 or 0))
+    local outer_height = math.max(1, math.min(MAX_HEIGHT, terminal.rows - 4, desired))
 
-    local buf = host.ui.buf()
-    local win = host.ui.open_win(buf, {
+    local buf = ui.buf()
+    local win = ui.open_win(buf, {
         title = "Agents",
-        width = size.width,
-        height = size.height,
+        width = outer_width,
+        height = outer_height,
         border = "rounded",
         focus = true,
-        footer = { { "↑/↓", "move" }, { "Enter", "open" }, { "Esc", "close" } },
+        footer = empty_catalog
+            and { { "↑/↓", "scroll" }, { "Enter", "default" }, { "Esc", "close" } }
+            or { { "↑/↓", "move" }, { "Enter", "open" }, { "Esc", "close" } },
     })
     if not win then
-        host.ui.flash("Agent picker requires an interactive Maki window")
+        ui.flash("Agent picker requires an interactive Maki window")
         return
     end
 
     local query, index, first = "", 1, 1
     local matches = items
     local width, height = win.width, win.height
+    local info_first, info_max = 1, 1
 
-    local function fit(text)
-        if host.ui.display_width(text) <= width then return text end
-        if width <= 1 then return host.ui.truncate_text(text, width).head end
-        return host.ui.truncate_text(text, width - 1).head .. "…"
+    local function draw_empty()
+        local content = empty_content(ui, width, locations, errors)
+        local lines = {}
+        -- Pin the only selectable action above a distinct information area
+        -- when the viewport is tall enough. In tiny windows scroll everything.
+        local pinned = height >= 3
+        local default_line = styled(fit(ui, "› default — Standard Maki conversation", width), "item_selected")
+        if pinned then
+            lines = { default_line, styled("", "dim") }
+        else
+            table.insert(content, 1, default_line)
+        end
+        local capacity = math.max(0, height - #lines)
+        info_max = math.max(1, #content - capacity + 1)
+        info_first = math.max(1, math.min(info_first, info_max))
+        for i = info_first, math.min(#content, info_first + capacity - 1) do
+            lines[#lines + 1] = content[i]
+        end
+        buf:set_lines(lines)
     end
 
     local function change_query(next_query)
@@ -79,30 +139,29 @@ function M.open(host, agents, errors, locations, on_select)
         end
     end
 
-    local function draw()
+    local function draw_picker()
         local lines = {}
         local function add(text, style)
-            if #lines < height then lines[#lines + 1] = styled(fit(text), style) end
+            if #lines < height then lines[#lines + 1] = styled(fit(ui, text, width), style) end
         end
-
-        local error_line = #errors > 0 and 1 or 0
-        local details = height >= 6 and 2 or 0
-        local diagnostic_rows = 0
-        if empty_catalog and height >= 7 then
-            -- Preserve room for search, one selection, and details.
-            diagnostic_rows = math.min(#locations + 2, math.max(0, height - 4 - details - error_line))
-        end
-        local capacity = math.max(1, height - 2 - details - diagnostic_rows - error_line)
+        local chosen = matches[index]
+        local error_line = #errors > 0 and height >= 5 and 1 or 0
+        local details = chosen and chosen.name ~= "default" and height >= 7 and 3 or 0
+        local spacing = height >= 5 and 1 or 0
+        local capacity = math.max(1, height - 1 - spacing - details - error_line)
         first = math.max(1, math.min(first, math.max(1, #matches - capacity + 1)))
         if index < first then first = index end
         if index >= first + capacity then first = index - capacity + 1 end
 
-        add("Search: " .. query .. "_", "bold")
-        local count = string.format("%d/%d agents", #matches, #items)
-        if #matches > capacity then
-            count = count .. string.format(" · %d–%d", first, math.min(#matches, first + capacity - 1))
+        local search = "Search: " .. query .. "_"
+        if query ~= "" or #matches > capacity then
+            search = search .. string.format("   %d/%d agents", #matches, #items)
         end
-        add(count, "dim")
+        if #matches > capacity then
+            search = search .. string.format(" · %d–%d", first, math.min(#matches, first + capacity - 1))
+        end
+        add(search, "bold")
+        if spacing > 0 then add("", "dim") end
 
         if #matches == 0 then
             add("No matching agents. Backspace or Ctrl+U to clear.", "dim")
@@ -110,43 +169,32 @@ function M.open(host, agents, errors, locations, on_select)
             for i = first, math.min(#matches, first + capacity - 1) do
                 local item = matches[i]
                 local prefix = i == index and "› " or "  "
-                local label = prefix .. item.name .. "  [" .. item.scope .. "]  " .. item.description
+                local name = prefix .. item.name
+                local suffix = item.scope == "built-in" and ("  " .. item.description)
+                    or ("  [" .. item.scope .. "]  " .. item.description)
                 if i == index then
-                    add(label, "item_selected")
+                    add(name .. suffix, "item_selected")
                 elseif #lines < height then
-                    local name = fit(prefix .. item.name)
-                    local remaining = math.max(0, width - host.ui.display_width(name))
-                    local suffix = "  [" .. item.scope .. "]  " .. item.description
-                    if remaining > 0 then suffix = host.ui.truncate_text(suffix, remaining).head else suffix = "" end
+                    name = fit(ui, name, width)
+                    local remaining = math.max(0, width - ui.display_width(name))
+                    suffix = remaining > 0 and ui.truncate_text(suffix, remaining).head or ""
                     lines[#lines + 1] = { { name, "bold" }, { suffix, "dim" } }
                 end
             end
         end
-
-        local chosen = matches[index]
-        if chosen and details > 0 then
+        if details > 0 then
+            add("", "dim")
             add("Model: " .. (chosen.model or "inherit") .. "  ·  Thinking: " .. (chosen.thinking or "inherit"), "dim")
-            add(chosen.path or "No custom persona", "dim")
+            add(chosen.path or "", "dim")
         end
         if error_line > 0 then
             add(string.format("%d discovery error(s) — see Maki log", #errors), "bold")
         end
-        if diagnostic_rows > 0 then
-            add("No custom agents. Add a Markdown definition to:", "bold")
-            local visible = math.min(#locations, diagnostic_rows - 1)
-            -- Reserve a footer for omitted paths when the terminal is small.
-            if visible < #locations then visible = math.max(0, visible - 1) end
-            for i = 1, visible do
-                local location = locations[i]
-                add(location.scope .. " [" .. location.status .. "]: " .. location.path, "dim")
-            end
-            if visible < #locations then
-                add("More directories in the Maki log.", "dim")
-            elseif #locations == 0 then
-                add("No search directories available; check configuration.", "dim")
-            end
-        end
         buf:set_lines(lines)
+    end
+
+    local function draw()
+        if empty_catalog then draw_empty() else draw_picker() end
     end
 
     host.async.spawn(function()
@@ -159,13 +207,22 @@ function M.open(host, agents, errors, locations, on_select)
                 if event.type == "resize" then
                     width = event.width or width
                     height = event.height or height
-                elseif event.type == "paste" then
+                elseif event.type == "paste" and not empty_catalog then
                     change_query(append_query(query, event.text or ""))
                 elseif event.type == "key" then
                     local key = event.key
                     if key == "<Esc>" then break
                     elseif key == "<CR>" then
-                        if matches[index] then selected = matches[index]; break end
+                        if empty_catalog or matches[index] then
+                            selected = empty_catalog and items[1] or matches[index]
+                            break
+                        end
+                    elseif empty_catalog then
+                        if key == "<Down>" or key == "<C-n>" then info_first = math.min(info_max, info_first + 1)
+                        elseif key == "<Up>" or key == "<C-p>" then info_first = math.max(1, info_first - 1)
+                        elseif key == "<Home>" then info_first = 1
+                        elseif key == "<End>" then info_first = info_max
+                        end
                     elseif key == "<Down>" or key == "<C-n>" then
                         index = math.min(index + 1, math.max(1, #matches))
                     elseif key == "<Up>" or key == "<C-p>" then
@@ -183,7 +240,7 @@ function M.open(host, agents, errors, locations, on_select)
         end)
         win:close()
         if not ok then
-            host.ui.flash("Agent picker failed; see Maki log")
+            ui.flash("Agent picker failed; see Maki log")
             host.log.error(tostring(err))
             return
         end
