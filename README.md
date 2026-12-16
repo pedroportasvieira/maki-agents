@@ -1,0 +1,135 @@
+# maki-agents
+
+Primary agent support for [Maki](https://maki.sh/). Define reusable personas in
+Markdown, select an agent from the terminal UI and interact with it in a fresh
+primary conversation.
+
+**Status:** initial implementation; real Maki compatibility is not yet
+verified. See [validation](docs/validation.md).
+
+## Installation
+
+Add the following to the global Maki `init.lua` (usually
+`~/.config/maki/init.lua`):
+
+```lua
+maki.pack.add({ "https://github.com/pedroportasvieira/maki-agents" })
+```
+
+Restart Maki or use its reload flow. Review the package and permission prompts.
+For testing an unmerged revision use a disposable config and specify the branch
+or commit in the package's `version` field. Maki's lockfile takes precedence;
+see [Lua packages](https://maki.sh/docs/packages/).
+
+## Usage
+
+Create `~/.config/maki/agents/researcher.md`:
+
+```markdown
+---
+name: researcher
+description: Research and compare alternatives
+mode: primary
+# model: provider/model
+thinking: high
+skills:
+  - research
+---
+
+You are a research specialist. Investigate credible sources and explain
+uncertainty. Ask clarifying questions before concluding.
+```
+
+Start Maki as usual. Use:
+
+| Command | Behavior |
+| --- | --- |
+| `/agents` | Select an agent in a keyboard-driven picker |
+| `/agent researcher` | Start a new session with that agent |
+| `/agent default` | Start a new normal Maki session |
+| `/agent` | Alias for the picker |
+
+The existing conversation is not repurposed. Maki's session picker resumes
+previous chats. Selected agents contribute only their persona and suggested
+skill names to their own session; other agent definitions are not sent to
+the model. The plugin does not make model requests or register LLM tools.
+
+### Discovery and external libraries
+
+Agents are read afresh when opening the picker or selecting a name:
+
+1. Global: the Maki config directory's `agents/`.
+2. Optional configured directories, in the order provided.
+3. Project: `.maki/agents/` at the Git root (or working directory if no Git root).
+
+Later roots take precedence over earlier ones. Duplicate names inside a
+single directory are rejected; malformed definitions are reported in the log.
+The picker displays the source and selected model/thinking. Project personas
+are not activated automatically; select only definitions you trust. Set
+`project_agents = false` to disable project discovery.
+
+Use the documented custom package loader to reference a shared library
+without copying personas:
+
+```lua
+maki.pack.add({
+    {
+        src = "https://github.com/pedroportasvieira/maki-agents",
+        data = {
+            directories = { "/absolute/path/to/shared/agents" },
+            project_agents = false,
+        },
+    },
+}, {
+    load = function(package)
+        require("maki_agents").setup(package.spec.data)
+    end,
+})
+```
+
+Use one package declaration, not both examples. Relative persona references
+are interpreted by the model from the original definition directory; the
+plugin does not expand or execute includes. A plain Markdown file without
+frontmatter is supported (the filename supplies the name).
+
+### Manifest
+
+| Field | Meaning |
+| --- | --- |
+| name | Lowercase letters, digits and hyphens; defaults to filename |
+| description | Optional single-line picker description |
+| mode | Optional; only `primary` is supported |
+| model | Optional Maki model spec; omit or use `inherit` for Maki's default behavior |
+| thinking | Optional native Maki thinking setting; omit or use `inherit` |
+| skills | Optional sequence of native skill names, recommended to the selected persona |
+
+The Markdown body is the persona. Unknown fields are rejected, including
+tool and permission fields: prompt text is not a security boundary. Skill
+names are advisory, not a filter or auto-install mechanism. Install actual
+Agent Skills using [Maki's native discovery paths](https://maki.sh/docs/skills/).
+Maki resolves model and thinking settings; an unavailable model may fall
+back according to its own session behavior.
+
+### Session semantics
+
+The selected persona is snapshotted in Maki's per-session plugin data as
+the new blank chat opens. Wait for the activation confirmation before sending
+the first message. The plugin never submits that message automatically. Resuming the same chat does not depend on the
+original file still existing. Changes apply to new sessions, not existing
+snapshots. Native settings, permission prompts, tools, project instructions,
+compaction and caching remain controlled by Maki. No separate agent runtime,
+delegation, network access, model calls or shell execution is implemented by
+the plugin.
+
+Plugin data is local and can contain persona text. Do not store credentials
+or secrets in agent definitions. Only select trusted project definitions.
+Removing the plugin also removes its prompt contribution; do not assume an
+old session retains the role when the plugin is disabled.
+
+## Development
+
+See [architecture](docs/architecture.md), [validation](docs/validation.md)
+and [contributing](CONTRIBUTING.md). The repository uses Lua compatible with
+Maki's Luau runtime, without external runtime dependencies.
+
+Licensed under the [MIT License](LICENSE).

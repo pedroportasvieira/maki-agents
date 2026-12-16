@@ -1,0 +1,45 @@
+# Validation
+
+This implementation targets the documented Maki Lua and package APIs. The
+declared minimum version (0.7.3) is a provisional compatibility floor, not a
+verified support guarantee. No live Maki run or token benchmark is claimed.
+
+## Automated checks
+
+From the repository root with Lua 5.4:
+
+```sh
+lua5.4 tests/run.lua
+find lua plugin tests -name '*.lua' -exec sh -c 'for f do luac5.4 -p "$f" || exit 1; done' sh {} +
+```
+
+The test runner exercises the parser with an injected decoder, discovery,
+prompt composition, session creation, persistence, isolation and failure
+handling against a fake Maki host. It does not exercise Maki's actual YAML
+decoder, session APIs, permissions or TUI.
+
+## Required live smoke tests
+
+Use a disposable config, an actual Maki build and a configured model. Record
+Maki version, plugin commit, OS and results with evidence. Do not mark an
+unexecuted check as passed.
+
+| Check | Expected |
+| --- | --- |
+| Package install, permission approval, reload | Commands registered, no plugin errors |
+| Global and project definitions | Correct listing, source, precedence and validation |
+| External directory | Plain Markdown and YAML manifests recognized |
+| Picker | Arrow/j/k, Home/End, Enter, Escape, resize, many agents |
+| Direct selection | New primary session, original transcript untouched |
+| Model/thinking | Explicit values and inheritance match native UI; invalid model behavior visible |
+| First and subsequent turns | Only selected persona in system prompt; ordinary sessions unaffected |
+| Resume/reload | Persona snapshot and indicator survive, including a changed source file |
+| Skills | Native discovery and on-demand loading work; no false restriction |
+| Cancellation/errors | No unexpected model call, no existing chat deleted or altered |
+| Permissions | No unnecessary grants; inherited native approval behavior unchanged |
+| Token use | No extra model requests; compare actual input/cached/output token counts against baseline |
+
+Use Maki logs and native telemetry to verify results. Check folder trust,
+multiple simultaneous chats, session reset and working-directory changes
+before claiming support. If behavior differs from the docs, fix or document
+the limitation rather than masking it.
