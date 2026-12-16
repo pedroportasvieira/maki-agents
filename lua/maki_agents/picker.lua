@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: MIT
+local ModelPicker = require("maki_agents.model_picker")
 local M = {}
 
 local MAX_QUERY = 64
@@ -82,7 +83,7 @@ local function empty_content(ui, width, locations, errors)
 end
 
 -- Local UI only. Never submits a message or registers an LLM tool.
-function M.open(host, agents, errors, locations, on_select)
+function M.open(host, agents, errors, locations, on_select, on_configure)
     local ui = host.ui
     local items = { default_agent() }
     for _, agent in ipairs(agents) do items[#items + 1] = agent end
@@ -104,7 +105,9 @@ function M.open(host, agents, errors, locations, on_select)
         focus = true,
         footer = empty_catalog
             and { { "↑/↓", "scroll" }, { "Enter", "default" }, { "Esc", "close" } }
-            or { { "↑/↓", "move" }, { "Enter", "open" }, { "Esc", "close" } },
+            or (on_configure
+                and { { "↑/↓", "move" }, { "Tab", "configure" }, { "Enter", "open" }, { "Esc", "close" } }
+                or { { "↑/↓", "move" }, { "Enter", "open" }, { "Esc", "close" } }),
     })
     if not win then
         ui.flash("Agent picker requires an interactive Maki window")
@@ -115,6 +118,7 @@ function M.open(host, agents, errors, locations, on_select)
     local matches = items
     local width, height = win.width, win.height
     local info_first, info_max = 1, 1
+    local editor, notice
 
     local function draw_empty()
         local content = empty_content(ui, width, locations, errors)
@@ -151,7 +155,7 @@ function M.open(host, agents, errors, locations, on_select)
             if #lines < height then lines[#lines + 1] = styled(fit(ui, text, width), style) end
         end
         local chosen = matches[index]
-        local error_line = #errors > 0 and height >= 5 and 1 or 0
+        local error_line = (notice or #errors > 0) and height >= 5 and 1 or 0
         local details = chosen and chosen.name ~= "default" and height >= 7 and 3 or 0
         local spacing = height >= 5 and 1 or 0
         local capacity = math.max(1, height - 1 - spacing - details - error_line)
@@ -194,13 +198,15 @@ function M.open(host, agents, errors, locations, on_select)
             add(chosen.path or "", "dim")
         end
         if error_line > 0 then
-            add(string.format("%d discovery error(s) — see Maki log", #errors), "bold")
+            add(notice or string.format("%d discovery error(s) — see Maki log", #errors), "bold")
         end
         buf:set_lines(lines)
     end
 
     local function draw()
-        if empty_catalog then draw_empty() else draw_picker() end
+        if editor then
+            buf:set_lines(ModelPicker.lines(editor, width, height, function(text, w) return fit(ui, text, w) end))
+        elseif empty_catalog then draw_empty() else draw_picker() end
     end
 
     host.async.spawn(function()
@@ -213,6 +219,20 @@ function M.open(host, agents, errors, locations, on_select)
                 if event.type == "resize" then
                     width = event.width or width
                     height = event.height or height
+                elseif editor then
+                    local action, profile = ModelPicker.event(host, editor, event)
+                    if action == "cancel" then editor = nil
+                    elseif action == "save" then
+                        local called, saved, save_err = pcall(on_configure, editor.agent, profile)
+                        if called and saved then
+                            notice = "Model preferences saved"
+                            editor = nil
+                        else
+                            notice = "Cannot save model preferences: " .. tostring(called and save_err or saved)
+                            editor = nil
+                        end
+                        ui.flash(notice)
+                    end
                 elseif event.type == "paste" and not empty_catalog then
                     change_query(append_query(query, event.text or ""))
                 elseif event.type == "key" then
@@ -228,6 +248,17 @@ function M.open(host, agents, errors, locations, on_select)
                         elseif key == "<Up>" or key == "<C-p>" then info_first = math.max(1, info_first - 1)
                         elseif key == "<Home>" then info_first = 1
                         elseif key == "<End>" then info_first = info_max
+                        end
+                    elseif key == "<Tab>" and on_configure then
+                        local chosen = matches[index]
+                        if chosen and chosen.name ~= "default" then
+                            local called, next_editor, open_err = pcall(ModelPicker.begin, host, chosen)
+                            if called and next_editor then
+                                editor, notice = next_editor, nil
+                            else
+                                notice = "Cannot configure model: " .. tostring(called and open_err or next_editor)
+                                ui.flash(notice)
+                            end
                         end
                     elseif key == "<Down>" or key == "<C-n>" then
                         index = math.min(index + 1, math.max(1, #matches))

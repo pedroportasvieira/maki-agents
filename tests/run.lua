@@ -566,5 +566,109 @@ test("preferences apply to native session creation and not existing sessions", f
     assert(ok,err)
 end)
 
+local ModelPicker = require("maki_agents.model_picker")
+local function native_models()
+    return {
+        available=function() return {"provider/z", "cx/gpt-6.2-sol", "provider/z", "provider/no-thinking"} end,
+        info=function(spec) return {supports_thinking=spec ~= "provider/no-thinking"} end,
+    }
+end
+
+test("model editor filters native catalogue and saves requested effort", function()
+    local h = {model=native_models()}
+    local e = assert(ModelPicker.begin(h, plain()))
+    equal(#e.items, 5)
+    ModelPicker.event(h,e,{type="paste",text="CX/GPT-6.2"})
+    equal(#e.matches,1)
+    ModelPicker.event(h,e,{type="key",key="<CR>"})
+    equal(e.stage,"thinking")
+    for _=1,5 do ModelPicker.event(h,e,{type="key",key="<Down>"}) end
+    local action, profile = ModelPicker.event(h,e,{type="key",key="<CR>"})
+    equal(action,"save"); equal(profile.model,"cx/gpt-6.2-sol"); equal(profile.thinking,"medium")
+end)
+
+test("model editor uses focused native effort options and skips unsupported thinking", function()
+    local h = {model=native_models()}
+    h.model.get=function()
+        return {spec="provider/z",thinking_options={{name="low"},{name="high"}}}
+    end
+    local e=assert(ModelPicker.begin(h,plain()))
+    ModelPicker.event(h,e,{type="paste",text="provider/z"})
+    ModelPicker.event(h,e,{type="key",key="<CR>"})
+    equal(#e.items,3)
+    equal(e.items[3].value,"high")
+    e=assert(ModelPicker.begin(h,plain()))
+    ModelPicker.event(h,e,{type="paste",text="no-thinking"})
+    local action,profile=ModelPicker.event(h,e,{type="key",key="<CR>"})
+    equal(action,"save"); equal(profile.thinking,"inherit")
+end)
+
+test("model editor empty list and unavailable API", function()
+    local e=assert(ModelPicker.begin({model={available=function() return {} end}},plain()))
+    equal(#e.items,2); assert(e.notice:find("No models",1,true))
+    equal(ModelPicker.begin({},plain()),nil)
+end)
+
+test("Tab configures selected agent without starting a session", function()
+    local h,info=picker_host({"<Down>","<Tab>",{type="paste",text="cx/gpt-6.2"},"<CR>",
+        "<Down>","<Down>","<Down>","<Down>","<Down>","<CR>","<Esc>"})
+    h.model=native_models()
+    h.ui.flash=function() end
+    local a=plain(); a.scope="user"
+    local saves=0
+    Picker.open(h,{a},{},{},function() error("must not start session") end,function(agent,profile)
+        saves=saves+1; equal(agent.name,"reviewer")
+        Preferences.apply({agent},{reviewer=profile})
+        return true
+    end)
+    equal(saves,1); equal(a.model,"cx/gpt-6.2-sol"); equal(a.thinking,"medium")
+    local _,rows=info()
+    assert(rendered(rows):find("cx/gpt-6.2-sol",1,true))
+end)
+
+test("Tab ignores default and Escape cancels an in-progress edit", function()
+    local h=picker_host({"<Tab>","<Down>","<Tab>",{type="paste",text="provider/z"},"<CR>","<Esc>","<Esc>"})
+    h.model=native_models()
+    local a=plain(); a.scope="user"
+    Picker.open(h,{a},{},{},function() error("must not start session") end,function() error("must not save") end)
+    equal(a.model,nil)
+end)
+
+test("saved profiles preserve other agents and reset restores manifest", function()
+    local h,files= fake()
+    local path="/config/agent-models.yaml"
+    h.env={config_dir=function() return "/config" end}
+    local stored={other={model="provider/other"}}
+    h.yaml={
+        decode=function() return stored end,
+        encode=function(value) stored=value; return "encoded" end,
+    }
+    files[path]="existing"
+    local a=plain(); a.model="original/model"; a.thinking="high"
+    Preferences.apply({a},{})
+    local updated=assert(Preferences.update(h,"reviewer",{model="provider/z",thinking="medium"}))
+    equal(updated.other.model,"provider/other"); equal(files[path],"encoded")
+    Preferences.apply({a},updated)
+    equal(a.model,"provider/z")
+    updated=assert(Preferences.update(h,"reviewer",{}))
+    equal(updated.reviewer,nil); equal(updated.other.model,"provider/other")
+    Preferences.apply({a},updated)
+    equal(a.model,"original/model"); equal(a.thinking,"high")
+end)
+
+test("failed writes and malformed existing config do not overwrite file", function()
+    local h,files=fake()
+    local path="/config/agent-models.yaml"
+    h.env={config_dir=function() return "/config" end}
+    files[path]="existing"
+    h.yaml={decode=function() return {other={model="provider/other"}} end,encode=function() return "new" end}
+    h.fs.atomic_write=function() return nil,"disk full" end
+    local result,err=Preferences.update(h,"reviewer",{model="provider/z"})
+    equal(result,nil); equal(err,"disk full"); equal(files[path],"existing")
+    h.yaml.decode=function() return nil,"invalid" end
+    result=Preferences.update(h,"reviewer",{model="provider/z"})
+    equal(result,nil); equal(files[path],"existing")
+end)
+
 print(string.format("%d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

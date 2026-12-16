@@ -69,7 +69,12 @@ function M.setup(opts)
             return
         end
         if name == "" then
-            Picker.open(maki, ordered, errors, locations, select_agent)
+            Picker.open(maki, ordered, errors, locations, select_agent, function(agent, profile)
+                local profiles, err = Preferences.update(maki, agent.name, profile)
+                if not profiles then return nil, err end
+                Preferences.apply(ordered, profiles)
+                return true
+            end)
             return
         end
         local agent = by_name[name]

@@ -156,9 +156,25 @@ back according to its own session behavior.
 
 ### Local model preferences
 
-Keep shared personas independent of provider choices. Optionally create
-`agent-models.yaml` in the Maki global config directory (usually
-`~/.config/maki/agent-models.yaml`):
+Keep shared personas independent of provider choices. Open `/agent`,
+highlight a custom agent and press Tab (configure). Search and select a
+model from Maki's own available catalogue, then choose a reasoning effort
+when applicable. Enter saves the final selection; Escape cancels without
+writing. The picker returns to the same agent and displays the saved
+effective settings. "Reset to agent defaults" removes its local overrides;
+"Inherit Maki model" uses the host's default model instead.
+
+The model list comes from `maki.model.available()` (authenticated providers
+and the native model policy), not a separate provider catalogue. An empty
+list may mean the native discovery has not finished; reopen the editor to
+refresh. No session is created or modified while configuring an agent.
+For the focused model the UI can use its native thinking options; otherwise
+it offers requested effort names and lets Maki resolve them when opening
+the new session. Models known not to support thinking skip the effort step.
+
+The plugin saves preferences atomically in `agent-models.yaml` in the Maki
+global config directory (usually `~/.config/maki/agent-models.yaml`).
+No manual editing is needed. The equivalent optional file format is:
 
 ```yaml
 researcher:
@@ -181,7 +197,9 @@ agent selection with a visible error instead of silently ignoring the
 intended model. `/agent default` still works. Model identifiers and supported
 thinking levels are resolved by Maki, which may fall back on unavailable
 models; verify the native session indicator. This is a Maki-local
-configuration, not a cross-harness standard.
+configuration, not a cross-harness standard. The file is reloaded before
+saving, preserving unrelated profiles; simultaneous writes from separate
+Maki processes are not locked.
 
 ### Session semantics
 
