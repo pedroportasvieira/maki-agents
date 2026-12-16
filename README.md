@@ -58,8 +58,11 @@ Start Maki as usual. Use:
 
 Type to filter by name (case-insensitive); use Up/Down or Ctrl+P/Ctrl+N,
 Enter to open, Backspace to erase, Ctrl+U to clear, and Escape to cancel.
-The picker lists search directories and their status if there are no custom
-agents. Full paths and discovery errors are logged when needed.
+If no custom agents are found, the picker shows a separate help section
+with full search paths and directory status, without a search box or counts.
+Long paths wrap; use Up/Down (or Home/End) to scroll the help section if
+necessary. Enter still opens a normal Maki session. Discovery errors are
+also logged. Model and persona details appear only for a custom selection.
 
 The existing conversation is not repurposed. Maki's session picker resumes
 previous chats. Selected agents contribute only their persona and suggested

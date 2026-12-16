@@ -159,7 +159,8 @@ local function picker_host(keys, terminal)
             buf = function() return { set_lines = function(_, lines) rows = lines end } end,
             open_win = function(_, opts)
                 options = opts
-                win.width, win.height = opts.width, opts.height
+                -- Simulate actual content dimensions, excluding the two border cells.
+                win.width, win.height = math.max(1, opts.width - 2), math.max(1, opts.height - 2)
                 return win
             end,
             flash = function() error("unexpected picker error") end,
@@ -236,7 +237,60 @@ test("empty catalogue shows directory paths and statuses", function()
     local text = rendered(rows)
     assert(text:find("/config/agents", 1, true))
     assert(text:find("/project/.maki/agents", 1, true))
-    assert(text:find("missing", 1, true))
+    assert(text:find("not created", 1, true))
+    assert(text:find("\n\nNo custom agents found", 1, true))
+    assert(not text:find("Search:", 1, true))
+    assert(not text:find("1/1", 1, true))
+    assert(not text:find("Model:", 1, true))
+    assert(not text:find("No custom persona", 1, true))
+    assert(not text:find("More directories", 1, true))
+end)
+
+test("empty catalogue can scroll to every directory in a short terminal", function()
+    local roots = {
+        {scope="user", path="/config/agents", status="missing"},
+        {scope="project", path="/project/agents", status="scanned"},
+        {scope="configured", path="/external/agents", status="unreadable"},
+    }
+    local host, info = picker_host({"<End>", "<Esc>"}, {cols=80,rows=12})
+    Picker.open(host, {}, {"cannot read external"}, roots, function() error("must not select") end)
+    local _, rows = info()
+    local text = rendered(rows)
+    assert(text:find("/external/agents", 1, true))
+    assert(text:find("unreadable", 1, true))
+    assert(#rows <= 6)
+    assert(not text:find("More directories", 1, true))
+end)
+
+test("empty catalogue wraps long paths without ellipsis", function()
+    local path = "/home/user/a-very-long-agent-library/agents"
+    local host, info = picker_host({"<Esc>"}, {cols=28,rows=40})
+    Picker.open(host, {}, {}, {{scope="user",path=path,status="scanned"}}, function() error("must not select") end)
+    local _, rows = info()
+    local text = rendered(rows):gsub("\n", "")
+    assert(text:find(path, 1, true))
+end)
+
+test("default selection has no irrelevant persona or model details", function()
+    local host, info = picker_host({"<Esc>"})
+    local a = plain(); a.scope = "user"
+    Picker.open(host, {a}, {}, {}, function() error("must not select") end)
+    local _, rows = info()
+    local text = rendered(rows)
+    assert(text:find("reviewer", 1, true))
+    assert(not text:find("Model:", 1, true))
+    assert(not text:find("No custom persona", 1, true))
+    assert(not text:find("No custom agents found", 1, true))
+end)
+
+test("custom selection shows its model and source separately", function()
+    local host, info = picker_host({"<Down>", "<Esc>"})
+    local a = plain(); a.scope = "user"; a.model = "provider/model"; a.path = "/config/agents/reviewer.md"
+    Picker.open(host, {a}, {}, {}, function() error("must not select") end)
+    local _, rows = info()
+    local text = rendered(rows)
+    assert(text:find("\n\nModel: provider/model", 1, true))
+    assert(text:find(a.path, 1, true))
 end)
 
 test("small terminal bounds and resize", function()

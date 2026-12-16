@@ -5,8 +5,10 @@ Run it in a disposable product workspace with the plugin installed and
 enabled; record the Maki version and exact package revision.
 
 1. Open `/agent` with no custom definitions. Record the displayed paths and
-   statuses. The built-in default must remain available. On a small terminal,
-   additional paths are recorded in the Maki log.
+   statuses in the separate help section. The built-in default must remain
+   available without a search box, counts, model or persona details. Resize
+   the terminal and scroll with Up/Down or Home/End to read every path;
+   long paths must wrap without truncation.
 2. In the actual global directory shown by the picker, create a file named
    `smoke-researcher.md` containing the following definition:
 
