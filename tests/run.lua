@@ -139,47 +139,197 @@ test("unreadable existing snapshot is not treated as normal", function()
 end)
 
 local Picker = require("maki_agents.picker")
-local function picker_host(keys)
-    local closed, rows = false, {}
+local function picker_host(keys, terminal)
+    local closed, rows, options = false, {}, nil
     local i = 0
     local win = {
-        height = 8,
         recv = function()
             i = i + 1
-            if keys[i] then return {type="key", key=keys[i]} end
+            local item = keys[i]
+            if type(item) == "table" then return item end
+            if item then return {type="key", key=item} end
         end,
         close = function() closed = true end,
     }
     local host = {
         ui = {
+            terminal_size = function() return terminal or { cols=160, rows=50 } end,
+            display_width = function(text) return #text end,
+            truncate_text = function(text, width) return {head=text:sub(1, width), tail=text:sub(width+1)} end,
             buf = function() return { set_lines = function(_, lines) rows = lines end } end,
-            open_win = function() return win end,
+            open_win = function(_, opts)
+                options = opts
+                win.width, win.height = opts.width, opts.height
+                return win
+            end,
             flash = function() error("unexpected picker error") end,
         },
         async = { spawn = function(fn) fn() end },
         log = { error = function(err) error(err) end },
     }
-    return host, function() return closed, rows end
+    return host, function() return closed, rows, options end
+end
+
+local function rendered(rows)
+    local lines = {}
+    for _, row in ipairs(rows) do
+        local spans = {}
+        for _, span in ipairs(row) do spans[#spans + 1] = span[1] end
+        lines[#lines + 1] = table.concat(spans)
+    end
+    return table.concat(lines, "\n")
 end
 
 test("picker selects agent, not a model turn", function()
     local host, info = picker_host({"<Down>", "<CR>"})
     local selected
     local a = plain(); a.scope = "user"
-    Picker.open(host, {a}, {}, function(agent) selected = agent.name end)
+    Picker.open(host, {a}, {}, {}, function(agent) selected = agent.name end)
     equal(selected, "reviewer")
     local closed = info(); equal(closed, true)
 end)
 test("picker cancellation has no selection", function()
     local host, info = picker_host({"<Esc>"})
-    Picker.open(host, {}, {}, function() error("must not select") end)
+    Picker.open(host, {}, {}, {}, function() error("must not select") end)
     local closed = info(); equal(closed, true)
 end)
 test("picker supports native default", function()
     local host = picker_host({"<CR>"})
     local selected
-    Picker.open(host, {}, {}, function(agent) selected = agent.name end)
+    Picker.open(host, {}, {}, {}, function(agent) selected = agent.name end)
     equal(selected, "default")
+end)
+
+test("search is case-insensitive; j/k/q are searchable", function()
+    local host = picker_host({"R", "E", "V", "<CR>"})
+    local selected
+    local a = plain(); a.scope = "user"
+    Picker.open(host, {a}, {}, {}, function(agent) selected = agent.name end)
+    equal(selected, "reviewer")
+    equal(#Picker.filter({ {name="qa"}, {name="job"}, {name="kotlin"} }, "q"), 1)
+end)
+
+test("no matching agent cannot open a session; backspace recovers", function()
+    local a = plain(); a.scope = "user"
+    local host = picker_host({"x", "<CR>", "<BS>", "<Down>", "<CR>"})
+    local selected
+    Picker.open(host, {a}, {}, {}, function(agent) selected = agent.name end)
+    equal(selected, "reviewer")
+end)
+
+test("paste and clear search", function()
+    local a = plain(); a.scope = "user"
+    local host = picker_host({{type="paste",text="REV"}, "<C-u>", "<CR>"})
+    local selected
+    Picker.open(host, {a}, {}, {}, function(agent) selected = agent.name end)
+    equal(selected, "default")
+end)
+
+test("empty catalogue shows directory paths and statuses", function()
+    local host, info = picker_host({"<Esc>"})
+    Picker.open(host, {}, {}, {
+        {scope="user", path="/config/agents", status="missing"},
+        {scope="project", path="/project/.maki/agents", status="scanned"},
+    }, function() error("must not select") end)
+    local closed, rows, opts = info()
+    assert(closed); assert(opts.height < 18); equal(opts.width, 82)
+    local text = rendered(rows)
+    assert(text:find("/config/agents", 1, true))
+    assert(text:find("/project/.maki/agents", 1, true))
+    assert(text:find("missing", 1, true))
+end)
+
+test("small terminal bounds and resize", function()
+    local host, info = picker_host({{type="resize",width=24,height=4}, "<Esc>"}, {cols=30,rows=12})
+    local a = plain(); a.scope = "user"
+    Picker.open(host, {a}, {}, {}, function() error("must not select") end)
+    local _, rows, opts = info()
+    assert(opts.width <= 26 and opts.height <= 8)
+    assert(#rows <= 4)
+end)
+
+test("large catalog scrolls to last item", function()
+    local agents = {}
+    for i = 1, 60 do
+        agents[i] = {name="agent-" .. i, description="Test", scope="user"}
+    end
+    local host, info = picker_host({"<End>", "<CR>"})
+    local selected
+    Picker.open(host, agents, {}, {}, function(agent) selected=agent.name end)
+    equal(selected, "agent-60")
+    local _, rows, opts = info()
+    assert(opts.height <= 18); assert(#rows <= opts.height)
+    assert(rendered(rows):find("agent-60", 1, true))
+end)
+
+test("catalog reports missing roots and inaccessible locations", function()
+    local h, _, directories = fake()
+    directories["/empty"] = {}
+    local original = h.fs.metadata
+    h.fs.metadata = function(path)
+        if path == "/denied" then return nil, "permission denied" end
+        return original(path)
+    end
+    local _, ordered, errors, locations = Catalog.discover(h.fs, decode, {
+        {path="/missing",scope="user",optional=true},
+        {path="/empty",scope="configured"},
+        {path="/denied",scope="project",optional=true},
+    })
+    equal(#ordered, 0); equal(#errors, 1)
+    equal(locations[1].status, "missing")
+    equal(locations[2].status, "scanned")
+    equal(locations[3].status, "unreadable")
+end)
+
+test("registered command discovers, activates and resumes a custom agent", function()
+    local h, files, directories, sessions = fake()
+    local commands, hint, focus, statuses, flashes = {}, nil, nil, {}, {}
+    h.env = {config_dir=function() return "/config" end}
+    h.uv = {cwd=function() return "/product" end}
+    h.fs.root = function() return "/product" end
+    h.fs.normalize = function(path) return path end
+    h.yaml = {decode=decode}
+    h.log.info = function() end
+    h.api = {
+        register_command=function(spec) commands[spec.name]=spec end,
+        register_prompt_hint=function(spec) hint=spec.content end,
+        create_autocmd=function(_, spec) focus=spec.callback end,
+    }
+    h.ui = {
+        status_segment=function(spec) statuses[spec.session]=spec end,
+        flash=function(msg) flashes[#flashes+1]=msg end,
+    }
+    directories["/config/agents"] = {{"reviewer.md","file"}}
+    files["/config/agents/reviewer.md"] = "CUSTOM-REVIEWER: investigate defects."
+    _G.maki = h
+    local ok, err = pcall(function()
+        package.loaded["maki_agents"] = nil
+        require("maki_agents").setup()
+        assert(commands["/agent"]); equal(commands["/agents"], nil)
+        commands["/agent"].handler({fargs={"reviewer"}})
+        equal(#sessions, 1); equal(sessions[1].title, "Agent: reviewer")
+        local sid
+        for id, status in pairs(statuses) do if status.text == "agent:reviewer" then sid=id end end
+        assert(sid); assert(hint({session_id=sid}):find("CUSTOM-REVIEWER", 1, true))
+        files["/config/agents/reviewer.md"] = nil
+        -- A fresh module instance reads saved state, not the removed source.
+        package.loaded["maki_agents.session"] = nil
+        local resumed = require("maki_agents.session")
+        assert(resumed.hint(h,{session_id=sid}):find("CUSTOM-REVIEWER",1,true))
+        focus({data={session_id=sid}})
+        equal(statuses[sid].text, "agent:reviewer")
+        commands["/agent"].handler({fargs={"default"}})
+        equal(#sessions, 2)
+        for id, status in pairs(statuses) do
+            if status.remove then equal(hint({session_id=id}), "") end
+        end
+        commands["/agent"].handler({fargs={"nonexistent"}})
+        equal(#sessions, 2)
+        assert(flashes[#flashes]:find("Unknown",1,true))
+    end)
+    _G.maki = nil
+    package.loaded["maki_agents"] = nil
+    assert(ok, err)
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))

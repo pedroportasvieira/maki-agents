@@ -52,10 +52,14 @@ Start Maki as usual. Use:
 
 | Command | Behavior |
 | --- | --- |
-| `/agents` | Select an agent in a keyboard-driven picker |
+| `/agent` | Select an agent in a compact, searchable picker |
 | `/agent researcher` | Start a new session with that agent |
 | `/agent default` | Start a new normal Maki session |
-| `/agent` | Alias for the picker |
+
+Type to filter by name (case-insensitive); use Up/Down or Ctrl+P/Ctrl+N,
+Enter to open, Backspace to erase, Ctrl+U to clear, and Escape to cancel.
+The picker lists search directories and their status if there are no custom
+agents. Full paths and discovery errors are logged when needed.
 
 The existing conversation is not repurposed. Maki's session picker resumes
 previous chats. Selected agents contribute only their persona and suggested

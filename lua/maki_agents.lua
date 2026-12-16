@@ -28,9 +28,14 @@ function M.setup(opts)
             local root = fs.root(cwd, ".git") or cwd
             roots[#roots + 1] = { path = fs.joinpath(root, ".maki", "agents"), scope = "project", optional = true }
         end
-        local by_name, ordered, errors = Catalog.discover(fs, maki.yaml.decode, roots)
+        local by_name, ordered, errors, locations = Catalog.discover(fs, maki.yaml.decode, roots)
         for _, err in ipairs(errors) do maki.log.warn("maki-agents: " .. err) end
-        return by_name, ordered, errors
+        if #ordered == 0 then
+            for _, location in ipairs(locations) do
+                maki.log.info("maki-agents: " .. location.path .. " (" .. location.status .. ")")
+            end
+        end
+        return by_name, ordered, errors, locations
     end
 
     local function update_status(id)
@@ -57,12 +62,15 @@ function M.setup(opts)
     end
 
     local function choose(name)
-        local by_name, ordered, errors = catalog()
-        if name == "" then Picker.open(maki, ordered, errors, select_agent); return end
+        local by_name, ordered, errors, locations = catalog()
+        if name == "" then
+            Picker.open(maki, ordered, errors, locations, select_agent)
+            return
+        end
         if name == "default" then select_agent({ name = "default" }); return end
         local agent = by_name[name]
         if not agent then
-            maki.ui.flash("Unknown or invalid agent: " .. name .. " (use /agents; see log)")
+            maki.ui.flash("Unknown or invalid agent: " .. name .. " (use /agent; see log)")
             return
         end
         select_agent(agent)
@@ -73,13 +81,8 @@ function M.setup(opts)
         content = function(ctx) return Session.hint(maki, ctx) end,
     })
     maki.api.register_command({
-        name = "/agents",
-        description = "Select a primary agent for a new conversation",
-        handler = function() choose("") end,
-    })
-    maki.api.register_command({
         name = "/agent",
-        description = "Start a new conversation with a named primary agent",
+        description = "Select or name an agent for a new conversation",
         nargs = "*",
         handler = function(command)
             if #command.fargs > 1 then maki.ui.flash("Usage: /agent [name]"); return end
