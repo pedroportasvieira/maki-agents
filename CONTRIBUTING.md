@@ -12,5 +12,7 @@ Use the [Maki Lua API](https://maki.sh/docs/lua-api/),
 - Request only necessary permissions; do not bypass native authorization.
 - Add regression tests for changed behavior and maintain the smoke checklist.
 - Keep user documentation accurate about what is implemented and verified.
-- Keep commits scoped, open PRs for review, and do not claim a release before
-  validation. Do not introduce project-specific personas or workflows.
+- Keep commits scoped, open PRs for review, and do not claim live validation
+  without evidence. Do not introduce project-specific personas or workflows.
+- Increment `VERSION` using the [release policy](docs/releases.md) in every PR.
+  CI validates PRs; merging to `main` authorizes automated tagging and publishing.

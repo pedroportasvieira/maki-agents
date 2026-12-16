@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+# Do not cancel or replace releases for different merged commits.
+concurrency:
+  group: release-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Publish tag and GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          tag=$(python3 scripts/version.py)
+          sha=$(git rev-parse HEAD)
+          test "$sha" = "$GITHUB_SHA"
+
+          # A rerun may find the tag from a previous partial or successful run.
+          # Never move an existing tag, even if it points to the wrong commit.
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            tagged=$(git rev-list -n 1 "refs/tags/$tag")
+            if [[ "$tagged" != "$sha" ]]; then
+              echo "::error::Tag $tag already points to $tagged, not $sha"
+              exit 1
+            fi
+          else
+            git tag "$tag" "$sha"
+            git push origin "refs/tags/$tag"
+          fi
+
+          # Do not recreate or overwrite an already published release.
+          if gh release view "$tag" --json tagName --jq .tagName >/dev/null 2>&1; then
+            echo "Release $tag already exists."
+          else
+            gh release create "$tag" --verify-tag --title "$tag" --generate-notes
+          fi
