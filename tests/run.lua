@@ -550,6 +550,7 @@ test("preferences apply to native session creation and not existing sessions", f
     h.uv={os_homedir=function() return "/home/test" end,cwd=function() return "/product" end}
     h.fs.root=function() return "/product" end
     h.fs.normalize=function(path) return path end
+    h.yaml={decode=decode}
     h.json=fake_json(function(text)
         if text == "one" then return {reviewer={model="provider/one",thinking="medium"}} end
         if text == "two" then return {reviewer={model="provider/two",thinking="high"}} end
