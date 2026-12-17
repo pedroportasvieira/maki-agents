@@ -1,6 +1,6 @@
 # Visual assets
 
-The banner is an original SVG for this project, combining a stylized Maki-inspired monogram with distinct agent profiles. It is not an official Maki logo. The two UI previews are
+The README banner preserves the original branding and embeds a real animated Maki v0.7.4 terminal capture on the right, demonstrating agent search, model and thinking configuration, and session activation. The original SVG remains available as an alternative. The two UI previews are
 illustrative SVGs based on the picker and model editor implementation, not
 native Maki screenshots. Their colors and example model catalogue are
 illustrative; no provider credentials or private paths are represented.

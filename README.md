@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg" alt="maki-agents — reusable agents for your terminal" width="100%">
+<img src="docs/assets/banner.gif" alt="maki-agents — reusable agents for your terminal, with an animated demonstration" width="100%">
 
 [![CI](https://github.com/pedroportasvieira/maki-agents/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/pedroportasvieira/maki-agents/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pedroportasvieira/maki-agents?sort=semver)](https://github.com/pedroportasvieira/maki-agents/releases)
