@@ -152,6 +152,7 @@ local function picker_host(keys, terminal)
         close = function() closed = true end,
     }
     local host = {
+        uv = { os_homedir = function() return "/home/test" end },
         ui = {
             terminal_size = function() return terminal or { cols=160, rows=50 } end,
             display_width = function(text) return #text end,
@@ -293,6 +294,32 @@ test("custom selection shows its model and source separately", function()
     assert(text:find(a.path, 1, true))
 end)
 
+test("picker abbreviates home paths without mutating agent definitions", function()
+    local host, info = picker_host({"<Down>", "<CR>"})
+    local a = plain(); a.scope = "user"; a.path = "/home/test/.agents/agents/reviewer.md"
+    local selected
+    Picker.open(host, {a}, {}, {}, function(agent) selected = agent end)
+    local _, rows = info()
+    local text = rendered(rows)
+    assert(text:find("~/.agents/agents/reviewer.md", 1, true))
+    assert(not text:find("/home/test", 1, true))
+    equal(selected.path, "/home/test/.agents/agents/reviewer.md")
+end)
+
+test("empty catalogue abbreviates home roots but preserves external paths", function()
+    local host, info = picker_host({"<Esc>"})
+    local roots = {
+        {scope="user", path="/home/test/.config/maki/agents", status="missing"},
+        {scope="configured", path="/home/test-other/agents", status="scanned"},
+    }
+    Picker.open(host, {}, {}, roots, function() error("must not select") end)
+    local _, rows = info()
+    local text = rendered(rows)
+    assert(text:find("~/.config/maki/agents", 1, true))
+    assert(text:find("/home/test-other/agents", 1, true))
+    equal(roots[1].path, "/home/test/.config/maki/agents")
+end)
+
 test("small terminal bounds and resize", function()
     local host, info = picker_host({{type="resize",width=24,height=4}, "<Esc>"}, {cols=30,rows=12})
     local a = plain(); a.scope = "user"
@@ -398,6 +425,15 @@ local function path_host(home, config, cwd, root)
     end
     return h, files, directories
 end
+
+test("display paths only abbreviate the actual home component", function()
+    equal(Paths.display("/home/test", "/home/test/"), "~")
+    equal(Paths.display("/home/test/.agents", "/home/test/"), "~/.agents")
+    equal(Paths.display("/home/test-other/.agents", "/home/test"), "/home/test-other/.agents")
+    equal(Paths.display("/external/agents", nil), "/external/agents")
+    equal(Paths.display("/external/agents", "/"), "/external/agents")
+    equal(Paths.display("C:\\\\Users\\\\test\\\\agents", "C:\\\\Users\\\\test"), "~\\\\agents")
+end)
 
 test("automatic shared and Maki paths use dynamic home and config", function()
     local h = path_host("/home/other", "/custom/config/maki", "/repo/src", "/repo")

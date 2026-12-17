@@ -42,7 +42,8 @@ jobs:
       - name: Unit and fake-host tests with line coverage
         shell: bash
         run: |
-          eval "$(luarocks --lua-version=5.4 path)"
+          eval "$(luarocks --lua-version=5.4 --local path)"
+          export PATH="$(luarocks --lua-version=5.4 --local path --lr-bin):$PATH"
           lua5.4 -lluacov tests/run.lua
           luacov
           test -s luacov.report.out
@@ -53,12 +54,12 @@ jobs:
             echo 'Plugin source only; fake-host tests, not native Maki execution.'
             echo
             echo '```text'
-            sed -n '/^Summary/,$p' luacov.report.out
+            awk '$1 == "Total" && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ { print }' luacov.report.out
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Upload coverage report
         uses: actions/upload-artifact@v4
         with:
-          name: lua-coverage
+          name: lua-coverage-${{ github.run_attempt }}
           path: luacov.report.out
           if-no-files-found: error

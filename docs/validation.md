@@ -23,7 +23,7 @@ decoder, native JSON decoder/schema validator, session APIs, permissions or TUI.
 ### Line coverage
 
 Pull-request CI runs the same Lua suite under [LuaCov](https://lunarmodules.github.io/luacov/)
-and publishes the measured summary and `lua-coverage` report artifact. Coverage
+and publishes the measured summary and `lua-coverage-<run_attempt>` report artifact. Coverage
 includes `lua/` and `plugin/`, including untested source files; it excludes
 tests and development tooling. This is line coverage under the fake host,
 not branch coverage or native Maki coverage. There is no minimum threshold yet.
@@ -33,7 +33,8 @@ To reproduce locally with Lua 5.4, LuaRocks and its development headers:
 ```sh
 luarocks --lua-version=5.4 --local install luafilesystem 1.8.0-1
 luarocks --lua-version=5.4 --local install luacov 0.17.0-1
-eval "$(luarocks --lua-version=5.4 path)"
+eval "$(luarocks --lua-version=5.4 --local path)"
+export PATH="$(luarocks --lua-version=5.4 --local path --lr-bin):$PATH"
 rm -f luacov.stats.out luacov.report.out
 lua5.4 -lluacov tests/run.lua
 luacov
@@ -55,9 +56,9 @@ unexecuted check as passed.
 | Check | Expected |
 | --- | --- |
 | Package install, permission approval, reload | Commands registered, no plugin errors |
-| Global and project definitions | Shared and Maki-specific paths discovered without extra configuration; correct precedence and source, optional missing roots, empty catalogue shows full paths and status |
+| Global and project definitions | Shared and Maki-specific paths discovered without extra configuration; correct precedence and source, optional missing roots, empty catalogue shows paths and status (home displayed as `~`) |
 | External directory | Plain Markdown and YAML manifests recognized |
-| Picker | Compact size, literal case-insensitive search, paste, Backspace/Ctrl+U, Up/Down/Ctrl+P/Ctrl+N, Home/End, Enter, Escape, resize, many agents |
+| Picker | Compact size, literal case-insensitive search, paste, Backspace/Ctrl+U, Up/Down/Ctrl+P/Ctrl+N, Home/End, Enter, Escape, resize, many agents, source paths under home shown as `~` |
 | Direct selection | New primary session, original transcript untouched |
 | Model/thinking | Tab configuration lists native available models, filters by full spec, saves and reloads one profile, Escape cancels, reset restores definition defaults; current session unchanged; verify native effective model and effort after opening a new chat |
 | First and subsequent turns | Only selected persona in system prompt; ordinary sessions unaffected |

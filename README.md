@@ -44,6 +44,7 @@ switch roles by opening a new chat without repurposing the existing one.
 <img src="docs/assets/agent-picker.svg" alt="Illustrative agent picker: search, select product-manager, inspect its model and thinking preferences" width="880">
 
 Select a specialist, then press **Tab** to configure its model and reasoning.
+Paths inside your home directory are displayed using `~`.
 
 <img src="docs/assets/model-configuration.svg" alt="Illustrative configuration view: search available models, then select a reasoning effort" width="100%">
 
@@ -325,7 +326,7 @@ open; see the [validation status](docs/validation.md) and
 [interactive smoke procedure](docs/agent-smoke-test.md).
 
 Coverage is measured for Lua plugin source in pull-request CI using
-[LuaCov](https://lunarmodules.github.io/luacov/). Open the coverage badge to find
+[LuaCov](https://lunarmodules.github.io/luacov/). Open the CI badge to find
 the latest PR run, its summary and downloadable report. It is not a percentage
 badge for the main branch and does not measure native Maki execution.
 
