@@ -35,8 +35,10 @@ jobs:
       - name: Syntax
         run: |
           find lua plugin tests -name '*.lua' -exec sh -c 'for f do luac5.4 -p "$f" || exit 1; done' sh {} +
-      - name: Install coverage tool
-        run: luarocks --lua-version=5.4 --local install luacov 0.17.0-1
+      - name: Install coverage tools
+        run: |
+          luarocks --lua-version=5.4 --local install luafilesystem 1.8.0-1
+          luarocks --lua-version=5.4 --local install luacov 0.17.0-1
       - name: Unit and fake-host tests with line coverage
         shell: bash
         run: |
@@ -45,7 +47,7 @@ jobs:
           luacov
           test -s luacov.report.out
           # Refuse to publish an empty or misleading coverage report.
-          grep -Eq '^Total[[:space:]]+[0-9]+[[:space:]]+[0-9]+[[:space:]]+[0-9.]+%' luacov.report.out
+          awk '$1 == "Total" && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ && $2 > 0 { found=1 } END { exit !found }' luacov.report.out
           {
             echo '## Lua line coverage'
             echo 'Plugin source only; fake-host tests, not native Maki execution.'
@@ -53,7 +55,7 @@ jobs:
             echo '```text'
             sed -n '/^Summary/,$p' luacov.report.out
             echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Upload coverage report
         uses: actions/upload-artifact@v4
         with:

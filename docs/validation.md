@@ -31,6 +31,7 @@ not branch coverage or native Maki coverage. There is no minimum threshold yet.
 To reproduce locally with Lua 5.4, LuaRocks and its development headers:
 
 ```sh
+luarocks --lua-version=5.4 --local install luafilesystem 1.8.0-1
 luarocks --lua-version=5.4 --local install luacov 0.17.0-1
 eval "$(luarocks --lua-version=5.4 path)"
 rm -f luacov.stats.out luacov.report.out
