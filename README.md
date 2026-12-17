@@ -41,16 +41,16 @@ switch roles by opening a new chat without repurposing the existing one.
 
 ### A look at the interface
 
-<img src="docs/assets/agent-picker.svg" alt="Illustrative agent picker: search, select product-manager, inspect its model and thinking preferences" width="880">
+The animated banner shows the workflow in motion. Explore the real interface in more detail below.
 
-Select a specialist, then press **Tab** to configure its model and reasoning.
-Paths inside your home directory are displayed using `~`.
+| Screenshot | What it shows |
+| --- | --- |
+| <img src="docs/assets/agent-picker.webp" alt="Maki agent picker showing the default session and five custom agents" width="540"> | **1. Discover your agents**<br>Run `/agent` to browse the available personas. Type to filter the catalogue, use the arrow keys to navigate, and press Enter to open a new session. |
+| <img src="docs/assets/model-picker.webp" alt="Developer agent configuration showing model search results for opus-5" width="540"> | **2. Choose a model**<br>Highlight a custom agent and press Tab. Search Maki's available models and choose the model for that specialist. This example configures the `developer` agent. |
+| <img src="docs/assets/thinking-picker.webp" alt="Developer agent thinking configuration with high highlighted" width="540"> | **3. Configure reasoning**<br>Choose the requested thinking level when applicable. Here, `high` is highlighted for the developer agent. Maki resolves the supported levels for the selected model. |
+| <img src="docs/assets/active-agent.webp" alt="Product manager conversation with agent:product-manager visible in the Maki status bar" width="540"> | **4. Start a focused conversation**<br>Open a fresh session with your chosen persona. The `product-manager` agent responds in its own role, and the status bar identifies the active agent. |
 
-<img src="docs/assets/model-configuration.svg" alt="Illustrative configuration view: search available models, then select a reasoning effort" width="100%">
-
-*UI previews of the current implementation, not screenshots captured from a
-live Maki session. Model names are examples; actual models and appearance
-depend on your Maki environment and theme.*
+*Real Maki screenshots. Models, usage statistics and appearance depend on your local environment. Paths inside your home directory are displayed using `~` by the plugin.*
 
 ## Installation
 
