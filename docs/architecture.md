@@ -11,12 +11,16 @@ storage.
 | manifest | Decode and validate the Markdown/YAML contract, construct a prompt |
 | paths | Resolve dynamic shared and Maki-specific global/project roots |
 | catalog | Discover definitions, resolve precedence, report errors |
+| preferences | Read, validate and atomically update local model/thinking overrides |
+| model_picker | Configure a selected agent from Maki's available models without switching sessions |
 | state | Store and read one immutable persona snapshot per session |
 | session | Open a fresh native session, snapshot persona before interaction |
 | picker | Size, filter and navigate a compact local list using Maki UI |
 | maki_agents | Register commands, prompt hint and focus event |
 
-Definitions are ordinary text; the native YAML decoder is the only parser.
+Definitions are ordinary text parsed with the native YAML decoder.
+Local preferences use the native JSON decoder and JSON Schema validator,
+which preserve null and array identity before semantic validation.
 A selected definition is snapshotted locally; no other persona enters the
 model context. The prompt hint is a session-scoped aggregate contribution,
 not a replacement for the host system prompt. It preserves native prompt
@@ -24,8 +28,8 @@ construction and tool instructions. Each session has a title and status
 indicator. Maki's normal session resume is the intended resume path.
 
 The plugin requests read/write filesystem and session creation permissions
-only. Filesystem writes are restricted by implementation to its session data;
-this is not a sandbox claim. The plugin does not change permissions or
+only. Filesystem writes are restricted by implementation to its session data
+and global model preferences; this is not a sandbox claim. The plugin does not change permissions or
 register tools. Project definitions can contain arbitrary instructions; they
 are activated only by selection, not automatically on entry.
 
@@ -39,6 +43,17 @@ and project definitions. Skills use the native Maki mechanism, not a
 second catalogue. Shared directory conventions do not imply compatibility
 with every harness's manifest or permissions. Do not ignore unsupported
 security-related fields to make a foreign agent appear compatible.
+
+Local model preferences are applied after persona discovery, in memory,
+without modifying source definitions or snapshots. The Maki config's
+`agent-models.json` accepts only model/thinking overrides, independently for
+each field. Invalid preferences block custom selection; native default
+sessions remain available. No provider-specific settings are hardcoded.
+Tab opens a configuration view inside the picker, using the native available
+model catalogue. Saving replaces only the selected profile and refreshes the
+in-memory catalogue; Escape cancels. No call to model.set or session.new is
+made by the configuration view. For models other than the focused one, the
+native API does not expose a full effort list; Maki resolves requested levels.
 
 ## Failure behavior
 

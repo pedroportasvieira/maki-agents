@@ -154,6 +154,56 @@ Agent Skills using [Maki's native discovery paths](https://maki.sh/docs/skills/)
 Maki resolves model and thinking settings; an unavailable model may fall
 back according to its own session behavior.
 
+### Local model preferences
+
+Keep shared personas independent of provider choices. Open `/agent`,
+highlight a custom agent and press Tab (configure). Search and select a
+model from Maki's own available catalogue, then choose a reasoning effort
+when applicable. Enter saves the final selection; Escape cancels without
+writing. The picker returns to the same agent and displays the saved
+effective settings. "Reset to agent defaults" removes its local overrides;
+"Inherit Maki model" uses the host's default model instead.
+
+The model list comes from `maki.model.available()` (authenticated providers
+and the native model policy), not a separate provider catalogue. An empty
+list may mean the native discovery has not finished; reopen the editor to
+refresh. No session is created or modified while configuring an agent.
+For the focused model the UI can use its native thinking options; otherwise
+it offers requested effort names and lets Maki resolve them when opening
+the new session. Models known not to support thinking skip the effort step.
+
+The plugin saves preferences atomically in `agent-models.json` in the Maki
+global config directory (usually `~/.config/maki/agent-models.json`).
+No manual editing is needed. The equivalent optional file format is:
+
+```json
+{
+  "researcher": {"model": "provider/model", "thinking": "medium"},
+  "reviewer": {"thinking": "high"}
+}
+```
+
+Keys are discovered agent names. Only `model` and `thinking` are supported.
+Each specified field overrides the selected definition's frontmatter;
+omitted fields keep the definition's setting, and `inherit` explicitly
+clears a definition setting to use Maki's native default. Unknown agent
+names are permitted so preferences survive library changes. The file is
+read afresh by `/agent`; the picker displays the effective values. Existing
+sessions and persona files are untouched. No custom loader is required.
+
+An absent file is normal. JSON objects and string values are required;
+nulls, arrays (even empty ones), and blank files are invalid. If you tested
+the unreleased YAML preview, back up `agent-models.yaml` outside the config
+directory and reconfigure the agents in the UI; the plugin will not silently
+ignore it when the JSON file is absent. Invalid or unreadable preferences block custom
+agent selection with a visible error instead of silently ignoring the
+intended model. `/agent default` still works. Model identifiers and supported
+thinking levels are resolved by Maki, which may fall back on unavailable
+models; verify the native session indicator. This is a Maki-local
+configuration, not a cross-harness standard. The file is reloaded before
+saving, preserving unrelated profiles; simultaneous writes from separate
+Maki processes are not locked.
+
 ### Session semantics
 
 The selected persona is snapshotted in Maki's per-session plugin data as

@@ -464,5 +464,288 @@ test("missing shared directories are optional and visible in diagnostics", funct
     for _, location in ipairs(locations) do equal(location.status, "missing") end
 end)
 
+local Preferences = require("maki_agents.preferences")
+
+-- Fake native JSON boundary. Tags distinguish arrays and null from objects;
+-- the real native decoder/schema validator is exercised by the smoke test.
+local json_array = {}
+local json_null = {}
+local function fake_json(decode, encode)
+    local function object(value)
+        return type(value) == "table" and value ~= json_null
+            and getmetatable(value) ~= json_array
+    end
+    return {
+        decode = decode,
+        encode = encode,
+        schema_validator = function(schema)
+            equal(schema.type, "object")
+            equal(schema.additionalProperties.type, "object")
+            equal(schema.additionalProperties.additionalProperties, false)
+            return {validate = function(_, value)
+                if not object(value) then return {"root must be object"} end
+                for _, profile in pairs(value) do
+                    if not object(profile) then return {"profile must be object"} end
+                    for key, setting in pairs(profile) do
+                        local rule = schema.additionalProperties.properties[key]
+                        if not rule or type(setting) ~= rule.type then return {"invalid setting"} end
+                    end
+                end
+            end}
+        end,
+    }
+end
+
+test("local preferences override individual settings without changing persona", function()
+    local a = plain(); a.model = "original/model"; a.thinking = "high"
+    local b = plain(); b.name = "other"; b.thinking = "high"
+    local profiles = assert(Preferences.parse("profile", fake_json(function()
+        return {reviewer={model="custom/model"}, other={thinking="inherit"}}
+    end)))
+    Preferences.apply({a,b}, profiles)
+    equal(a.model,"custom/model"); equal(a.thinking,"high")
+    equal(a.body,"You are a reviewer.")
+    equal(b.thinking,nil)
+end)
+
+test("preferences reject malformed or unsupported values", function()
+    for _, value in ipairs({
+        {default={model="a"}},
+        {["bad/name"]={model="a"}},
+        {reviewer={tools={}}},
+        {reviewer={thinking=3}},
+        {reviewer={model=""}},
+        {reviewer={model="a\nb"}},
+        {reviewer="model"},
+    }) do
+        local result = Preferences.parse("data", fake_json(function() return value end))
+        equal(result,nil)
+    end
+    equal(Preferences.parse("data",fake_json(function() error("bad json") end)),nil)
+end)
+
+test("optional preferences load dynamically from native config", function()
+    local h, files = fake()
+    h.env = {config_dir=function() return "/custom/config" end}
+    h.json = fake_json(function(text)
+        if text == "first" then return {reviewer={model="provider/first"}} end
+        if text == "second" then return {reviewer={model="provider/second"}} end
+        return nil,"bad json"
+    end)
+    equal(next(assert(Preferences.load(h))),nil)
+    local path = "/custom/config/agent-models.json"
+    files[path]="first"
+    equal(assert(Preferences.load(h)).reviewer.model,"provider/first")
+    files[path]="second"
+    equal(assert(Preferences.load(h)).reviewer.model,"provider/second")
+    files[path]="bad"
+    local result, err = Preferences.load(h)
+    equal(result,nil); assert(err:find(path,1,true))
+end)
+
+test("preferences apply to native session creation and not existing sessions", function()
+    local h, files, directories, sessions = fake()
+    local commands, flashes = {}, {}
+    h.env={config_dir=function() return "/config" end}
+    h.uv={os_homedir=function() return "/home/test" end,cwd=function() return "/product" end}
+    h.fs.root=function() return "/product" end
+    h.fs.normalize=function(path) return path end
+    h.yaml={decode=decode}
+    h.json=fake_json(function(text)
+        if text == "one" then return {reviewer={model="provider/one",thinking="medium"}} end
+        if text == "two" then return {reviewer={model="provider/two",thinking="high"}} end
+        return nil,"bad json"
+    end)
+    h.log.info=function() end
+    h.api={
+        register_command=function(spec) commands[spec.name]=spec end,
+        register_prompt_hint=function() end,
+        create_autocmd=function() end,
+    }
+    h.ui={
+        status_segment=function() end,
+        flash=function(msg) flashes[#flashes+1]=msg end,
+    }
+    local source="/home/test/.agents/agents/reviewer.md"
+    directories["/home/test/.agents/agents"]={{"reviewer.md","link"}}
+    files[source]="Canonical persona"
+    local path="/config/agent-models.json"
+    files[path]="one"
+    _G.maki=h
+    local ok,err=pcall(function()
+        package.loaded["maki_agents"]=nil
+        require("maki_agents").setup()
+        local command=commands["/agent"].handler
+        command({fargs={"reviewer"}})
+        equal(sessions[1].model,"provider/one")
+        equal(sessions[1].thinking,"medium")
+        files[path]="two"
+        command({fargs={"reviewer"}})
+        equal(sessions[2].model,"provider/two")
+        equal(sessions[2].thinking,"high")
+        equal(sessions[1].model,"provider/one")
+        equal(files[source],"Canonical persona")
+        files[path]="bad"
+        command({fargs={"reviewer"}})
+        equal(#sessions,2)
+        assert(flashes[#flashes]:find("Invalid agent model preferences",1,true))
+        command({fargs={"default"}})
+        equal(#sessions,3); equal(sessions[3].model,nil)
+    end)
+    _G.maki=nil
+    package.loaded["maki_agents"]=nil
+    assert(ok,err)
+end)
+
+local ModelPicker = require("maki_agents.model_picker")
+local function native_models()
+    return {
+        available=function() return {"provider/z", "cx/gpt-6.2-sol", "provider/z", "provider/no-thinking"} end,
+        info=function(spec) return {supports_thinking=spec ~= "provider/no-thinking"} end,
+    }
+end
+
+test("model editor filters native catalogue and saves requested effort", function()
+    local h = {model=native_models()}
+    local e = assert(ModelPicker.begin(h, plain()))
+    equal(#e.items, 5)
+    ModelPicker.event(h,e,{type="paste",text="CX/GPT-6.2"})
+    equal(#e.matches,1)
+    ModelPicker.event(h,e,{type="key",key="<CR>"})
+    equal(e.stage,"thinking")
+    for _=1,5 do ModelPicker.event(h,e,{type="key",key="<Down>"}) end
+    local action, profile = ModelPicker.event(h,e,{type="key",key="<CR>"})
+    equal(action,"save"); equal(profile.model,"cx/gpt-6.2-sol"); equal(profile.thinking,"medium")
+end)
+
+test("model editor uses focused native effort options and skips unsupported thinking", function()
+    local h = {model=native_models()}
+    h.model.get=function()
+        return {spec="provider/z",thinking_options={{name="low"},{name="high"}}}
+    end
+    local e=assert(ModelPicker.begin(h,plain()))
+    ModelPicker.event(h,e,{type="paste",text="provider/z"})
+    ModelPicker.event(h,e,{type="key",key="<CR>"})
+    equal(#e.items,3)
+    equal(e.items[3].value,"high")
+    e=assert(ModelPicker.begin(h,plain()))
+    ModelPicker.event(h,e,{type="paste",text="no-thinking"})
+    local action,profile=ModelPicker.event(h,e,{type="key",key="<CR>"})
+    equal(action,"save"); equal(profile.thinking,"inherit")
+end)
+
+test("model editor empty list and unavailable API", function()
+    local e=assert(ModelPicker.begin({model={available=function() return {} end}},plain()))
+    equal(#e.items,2); assert(e.notice:find("No models",1,true))
+    equal(ModelPicker.begin({},plain()),nil)
+end)
+
+test("Tab configures selected agent without starting a session", function()
+    local h,info=picker_host({"<Down>","<Tab>",{type="paste",text="cx/gpt-6.2"},"<CR>",
+        "<Down>","<Down>","<Down>","<Down>","<Down>","<CR>","<Esc>"})
+    h.model=native_models()
+    h.ui.flash=function() end
+    local a=plain(); a.scope="user"
+    local saves=0
+    Picker.open(h,{a},{},{},function() error("must not start session") end,function(agent,profile)
+        saves=saves+1; equal(agent.name,"reviewer")
+        Preferences.apply({agent},{reviewer=profile})
+        return true
+    end)
+    equal(saves,1); equal(a.model,"cx/gpt-6.2-sol"); equal(a.thinking,"medium")
+    local _,rows=info()
+    assert(rendered(rows):find("cx/gpt-6.2-sol",1,true))
+end)
+
+test("Tab ignores default and Escape cancels an in-progress edit", function()
+    local h=picker_host({"<Tab>","<Down>","<Tab>",{type="paste",text="provider/z"},"<CR>","<Esc>","<Esc>"})
+    h.model=native_models()
+    local a=plain(); a.scope="user"
+    Picker.open(h,{a},{},{},function() error("must not start session") end,function() error("must not save") end)
+    equal(a.model,nil)
+end)
+
+test("saved profiles preserve other agents and reset restores manifest", function()
+    local h,files= fake()
+    local path="/config/agent-models.json"
+    h.env={config_dir=function() return "/config" end}
+    local stored={other={model="provider/other"}}
+    h.json=fake_json(function() return stored end,
+        function(value) stored=value; return "encoded" end)
+    files[path]="existing"
+    local a=plain(); a.model="original/model"; a.thinking="high"
+    Preferences.apply({a},{})
+    local updated=assert(Preferences.update(h,"reviewer",{model="provider/z",thinking="medium"}))
+    equal(updated.other.model,"provider/other"); equal(files[path],"encoded")
+    Preferences.apply({a},updated)
+    equal(a.model,"provider/z")
+    updated=assert(Preferences.update(h,"reviewer",{}))
+    equal(updated.reviewer,nil); equal(updated.other.model,"provider/other")
+    Preferences.apply({a},updated)
+    equal(a.model,"original/model"); equal(a.thinking,"high")
+end)
+
+test("failed writes and malformed existing config do not overwrite file", function()
+    local h,files=fake()
+    local path="/config/agent-models.json"
+    h.env={config_dir=function() return "/config" end}
+    files[path]="existing"
+    h.json=fake_json(function() return {other={model="provider/other"}} end,function() return "new" end)
+    h.fs.atomic_write=function() return nil,"disk full" end
+    local result,err=Preferences.update(h,"reviewer",{model="provider/z"})
+    equal(result,nil); equal(err,"disk full"); equal(files[path],"existing")
+    h.json.decode=function() return nil,"invalid" end
+    result=Preferences.update(h,"reviewer",{model="provider/z"})
+    equal(result,nil); equal(files[path],"existing")
+end)
+
+test("JSON schema rejects null settings and empty arrays at either level", function()
+    local fixtures = {
+        ["[]"] = setmetatable({}, json_array),
+        ['{"reviewer":[]}'] = {reviewer=setmetatable({},json_array)},
+        ['{"reviewer":{"model":null}}'] = {reviewer={model=json_null}},
+        ['{"reviewer":{"thinking":null}}'] = {reviewer={thinking=json_null}},
+        ['{"reviewer":null}'] = {reviewer=json_null},
+        ["{}"] = {},
+        ['{"reviewer":{}}'] = {reviewer={}},
+    }
+    local json = fake_json(function(text)
+        if fixtures[text] then return fixtures[text] end
+        return nil,"invalid JSON"
+    end)
+    for _, text in ipairs({"[]",'{"reviewer":[]}','{"reviewer":{"model":null}}',
+        '{"reviewer":{"thinking":null}}','{"reviewer":null}',"", "{"}) do
+        local result = Preferences.parse(text,json)
+        equal(result,nil)
+    end
+    assert(Preferences.parse("{}",json))
+    assert(Preferences.parse('{"reviewer":{}}',json))
+end)
+
+test("preview YAML is preserved and cannot be silently ignored", function()
+    local h,files=fake()
+    h.env={config_dir=function() return "/config" end}
+    local old="/config/agent-models.yaml"
+    files[old]="reviewer:\n  model: provider/old"
+    local result,err=Preferences.load(h)
+    equal(result,nil); assert(err:find("preview YAML",1,true))
+    result=Preferences.update(h,"reviewer",{model="provider/new"})
+    equal(result,nil); equal(files[old],"reviewer:\n  model: provider/old")
+    equal(files["/config/agent-models.json"],nil)
+end)
+
+test("invalid serialized JSON never replaces valid preferences", function()
+    local h,files=fake()
+    h.env={config_dir=function() return "/config" end}
+    local path="/config/agent-models.json"
+    files[path]="{}"
+    h.json=fake_json(function(text)
+        if text=="{}" then return {} end
+        return setmetatable({},json_array)
+    end,function() return "[]" end)
+    equal(Preferences.update(h,"reviewer",{model="provider/model"}),nil)
+    equal(files[path],"{}")
+end)
+
 print(string.format("%d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

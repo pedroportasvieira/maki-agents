@@ -4,6 +4,7 @@ local Session = require("maki_agents.session")
 local State = require("maki_agents.state")
 local Picker = require("maki_agents.picker")
 local Paths = require("maki_agents.paths")
+local Preferences = require("maki_agents.preferences")
 
 local M = {}
 local initialized = false
@@ -20,6 +21,14 @@ function M.setup(opts)
         local fs = maki.fs
         local roots = Paths.roots(maki, opts)
         local by_name, ordered, errors, locations = Catalog.discover(fs, maki.yaml.decode, roots)
+        local profiles, preference_err = Preferences.load(maki)
+        if not profiles then
+            -- Do not silently use a different model when local preferences
+            -- cannot be loaded. Native default remains available.
+            maki.log.warn("maki-agents: " .. preference_err)
+            return nil, nil, nil, nil, preference_err
+        end
+        Preferences.apply(ordered, profiles)
         for _, err in ipairs(errors) do maki.log.warn("maki-agents: " .. err) end
         if #ordered == 0 then
             for _, location in ipairs(locations) do
@@ -53,12 +62,21 @@ function M.setup(opts)
     end
 
     local function choose(name)
-        local by_name, ordered, errors, locations = catalog()
-        if name == "" then
-            Picker.open(maki, ordered, errors, locations, select_agent)
+        if name == "default" then select_agent({ name = "default" }); return end
+        local by_name, ordered, errors, locations, preference_err = catalog()
+        if preference_err then
+            maki.ui.flash("Invalid agent model preferences: " .. preference_err)
             return
         end
-        if name == "default" then select_agent({ name = "default" }); return end
+        if name == "" then
+            Picker.open(maki, ordered, errors, locations, select_agent, function(agent, profile)
+                local profiles, err = Preferences.update(maki, agent.name, profile)
+                if not profiles then return nil, err end
+                Preferences.apply(ordered, profiles)
+                return true
+            end)
+            return
+        end
         local agent = by_name[name]
         if not agent then
             maki.ui.flash("Unknown or invalid agent: " .. name .. " (use /agent; see log)")

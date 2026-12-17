@@ -34,11 +34,37 @@ enabled; record the Maki version and exact package revision.
    before resuming to check the persisted snapshot rather than discovery.
 5. Start `/agent default` and send the same neutral prompt. Verify the
    temporary persona is absent. Confirm the original session still exists.
-6. Delete the temporary test definition (or restore a renamed file before
-   removing it). Do not remove any unrelated configuration or session data.
+6. Restore the temporary definition if renamed. In a disposable Maki config,
+   ensure there is no pre-existing `agent-models.json` or preview YAML (if
+   present, back up before proceeding). Record the active session and its
+   model/effort. Open the native model picker, note an available model with
+   reasoning support and cancel without switching. Open `/agent`, highlight
+   `smoke-researcher`, press Tab, search for that model, select it and choose
+   a supported effort. Confirm the effective preferences appear on return,
+   and the original session/model/effort did not change. Check the saved
+   JSON contains exactly the selected model and thinking for this agent.
+7. Close and reopen Maki; verify the profile is still displayed and start
+   `/agent smoke-researcher`. Record the native model and effective effort
+   before sending a message. Reopen the editor, choose another model or
+   effort and cancel before saving; verify the file and profile are unchanged.
+   Select "Reset to agent defaults" and verify that the profile is removed
+   and inherited values return. If no suitable model is available, mark the
+   model/effort check BLOCKED, not PASS.
+8. In the disposable config only, back up the valid JSON file and replace
+   its contents with each fixture in turn: `[]`, `{"smoke-researcher":[]}`,
+   `{"smoke-researcher":{"model":null}}`,
+   `{"smoke-researcher":{"thinking":null}}`, an empty file, and malformed
+   JSON. For each, `/agent` and `/agent smoke-researcher` must report an
+   invalid-preferences error without starting a custom session or replacing
+   the file; `/agent default` must still work. Restore the valid file, then
+   verify `{}` and `{"smoke-researcher":{}}` are valid mappings.
+9. Restore the original preference file if backed up, or remove only the
+   temporary preference file created for this test. Delete the temporary
+   test definition. Do not remove unrelated configuration or session data.
 
 Record actual results for discovery, activation, isolation, resume,
-filtering, cancellation and compact sizing as PASS, FAIL or BLOCKED.
+filtering, cancellation, compact sizing, model/effort selection, persistence,
+reset and malformed preference rejection as PASS, FAIL or BLOCKED.
 A model repeating the marker alone is not proof of system-prompt placement;
 inspect available native evidence as well. If the definition is missing,
 check the listed directory, file extension, Maki log and filesystem grants.
