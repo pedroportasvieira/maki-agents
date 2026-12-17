@@ -44,6 +44,9 @@ second catalogue. Shared directory conventions do not imply compatibility
 with every harness's manifest or permissions. Do not ignore unsupported
 security-related fields to make a foreign agent appear compatible.
 
+The picker abbreviates paths under the current home directory to `~` for
+presentation only. Discovery, persistence and logs retain the actual paths.
+
 Local model preferences are applied after persona discovery, in memory,
 without modifying source definitions or snapshots. The Maki config's
 `agent-models.json` accepts only model/thinking overrides, independently for

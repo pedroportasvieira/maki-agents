@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: MIT
 local ModelPicker = require("maki_agents.model_picker")
+local Paths = require("maki_agents.paths")
 local M = {}
 
 local MAX_QUERY = 64
@@ -61,7 +62,7 @@ local scope_labels = {
 }
 local status_labels = { missing = "not created", unreadable = "unreadable", scanned = "scanned" }
 
-local function empty_content(ui, width, locations, errors)
+local function empty_content(ui, width, locations, errors, home)
     local rows = {}
     wrap(rows, ui, "No custom agents found", width, "bold")
     wrap(rows, ui, "Create a Markdown (.md) definition in:", width, "dim")
@@ -70,7 +71,7 @@ local function empty_content(ui, width, locations, errors)
         local label = (scope_labels[location.scope] or location.scope)
             .. " · " .. (status_labels[location.status] or location.status)
         wrap(rows, ui, label, width, "bold")
-        wrap(rows, ui, location.path, width, "dim")
+        wrap(rows, ui, Paths.display(location.path, home), width, "dim")
     end
     if #locations == 0 then
         wrap(rows, ui, "No search directories available; check configuration.", width, "dim")
@@ -85,6 +86,7 @@ end
 -- Local UI only. Never submits a message or registers an LLM tool.
 function M.open(host, agents, errors, locations, on_select, on_configure)
     local ui = host.ui
+    local home = host.uv.os_homedir()
     local items = { default_agent() }
     for _, agent in ipairs(agents) do items[#items + 1] = agent end
     local empty_catalog = #agents == 0
@@ -92,7 +94,7 @@ function M.open(host, agents, errors, locations, on_select, on_configure)
     local outer_width = math.max(1, math.min(MAX_WIDTH, terminal.cols - 4))
     -- Window options include the border; win.height is the content height.
     local desired = empty_catalog
-        and (4 + #empty_content(ui, math.max(1, outer_width - 2), locations, errors))
+        and (4 + #empty_content(ui, math.max(1, outer_width - 2), locations, errors, home))
         or (8 + #items + (#errors > 0 and 1 or 0))
     local outer_height = math.max(1, math.min(MAX_HEIGHT, terminal.rows - 4, desired))
 
@@ -121,7 +123,7 @@ function M.open(host, agents, errors, locations, on_select, on_configure)
     local editor, notice
 
     local function draw_empty()
-        local content = empty_content(ui, width, locations, errors)
+        local content = empty_content(ui, width, locations, errors, home)
         local lines = {}
         -- Pin the only selectable action above a distinct information area
         -- when the viewport is tall enough. In tiny windows scroll everything.
@@ -195,7 +197,7 @@ function M.open(host, agents, errors, locations, on_select, on_configure)
         if details > 0 then
             add("", "dim")
             add("Model: " .. (chosen.model or "inherit") .. "  ·  Thinking: " .. (chosen.thinking or "inherit"), "dim")
-            add(chosen.path or "", "dim")
+            add(Paths.display(chosen.path or "", home), "dim")
         end
         if error_line > 0 then
             add(notice or string.format("%d discovery error(s) — see Maki log", #errors), "bold")

@@ -1,0 +1,7 @@
+return {
+    -- Measure plugin source, including files not loaded by the test suite.
+    include = { "^lua/", "^plugin/" },
+    includeuntestedfiles = { "lua", "plugin" },
+    statsfile = "luacov.stats.out",
+    reportfile = "luacov.report.out",
+}

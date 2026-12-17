@@ -22,7 +22,8 @@ PR changes the base version before merge.
 
 The CI workflow runs only on pull requests to main. It validates the [branch naming convention](../CONTRIBUTING.md#branch-naming-required),
 the version increment, rejects an already existing tag, checks Lua syntax, and runs the
-Lua and version-policy tests. Require the `lua` CI check and up-to-date
+Lua and version-policy tests. It also collects Lua source line coverage from the
+fake-host suite and publishes a summary/report artifact on PR runs. Require the `lua` CI check and up-to-date
 branches before merging (repository protection settings are managed
 separately). Use PRs for all changes; do not bypass CI with direct pushes.
 

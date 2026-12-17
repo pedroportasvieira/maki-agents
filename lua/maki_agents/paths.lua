@@ -50,4 +50,20 @@ function M.roots(host, opts)
     return roots
 end
 
+-- Presentation only: preserve the original path for filesystem operations.
+-- Match a complete home-directory component, never a similarly named sibling.
+function M.display(path, home)
+    if type(home) ~= "string" or home == "" then return path end
+    local prefix = home:gsub("[/\\\\]+$", "")
+    if prefix == "" then return path end
+    if path == prefix or path == home then return "~" end
+    if path:sub(1, #prefix) == prefix then
+        local separator = path:sub(#prefix + 1, #prefix + 1)
+        if separator == "/" or separator == "\\" then
+            return "~" .. path:sub(#prefix + 1)
+        end
+    end
+    return path
+end
+
 return M
