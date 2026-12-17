@@ -1,120 +1,278 @@
-# maki-agents
+<div align="center">
 
-Primary agent support for [Maki](https://maki.sh/). Define reusable personas in
-Markdown, select an agent from the terminal UI and interact with it in a fresh
-primary conversation.
+<img src="docs/assets/banner.svg" alt="maki-agents — reusable agents for your terminal" width="100%">
 
-**Status:** initial implementation; real Maki compatibility is not yet
-verified. See [validation](docs/validation.md).
+[![CI](https://github.com/pedroportasvieira/maki-agents/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/pedroportasvieira/maki-agents/actions/workflows/ci.yml)
+[![Coverage reports](https://img.shields.io/badge/coverage-PR%20reports-4c956c)](https://github.com/pedroportasvieira/maki-agents/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/pedroportasvieira/maki-agents?sort=semver)](https://github.com/pedroportasvieira/maki-agents/releases)
+[![License](https://img.shields.io/github/license/pedroportasvieira/maki-agents)](LICENSE)
+[![Maki](https://img.shields.io/badge/Maki-plugin-689d6a)](https://maki.sh/)
+[![Lua](https://img.shields.io/badge/Lua-Luau-617dc1)](https://maki.sh/docs/lua-api/)
+
+**Create reusable specialists. Choose a model for each. Start a fresh conversation.**
+
+[Features](#features) · [Installation](#installation) · [Quick start](#quick-start) · [Configuration](#configuration) · [Agent discovery](#agent-discovery) · [FAQ](#faq) · [Contributing](#contributing)
+
+</div>
+
+## What is maki-agents?
+
+[maki-agents](https://github.com/pedroportasvieira/maki-agents) is a lightweight
+plugin for [Maki](https://maki.sh/) that lets you turn Markdown personas into
+selectable, interactive agents. Use it to keep a researcher, developer, reviewer,
+or any other specialist available wherever you work, without copying prompts
+into every new conversation.
+
+Unlike a delegated subagent, a selected agent is your **primary conversation
+partner**. It uses Maki's own session, models, tools and permissions. You can
+switch roles by opening a new chat without repurposing the existing one.
+
+## Features
+
+- **Agent picker** — type `/agent`, search your catalogue, and open a fresh chat.
+- **Per-agent model and reasoning** — choose available models in the picker;
+  preferences are saved locally, separately from your personas.
+- **Portable definitions** — use ordinary Markdown, optional YAML frontmatter,
+  shared global or project folders, and Maki-specific overrides.
+- **Native sessions** — each chat has its own saved persona and an active-agent
+  status indicator. Resume using Maki's session selector.
+- **Native skills** — use Maki's existing Agent Skills discovery and loading.
+- **Small footprint** — no extra LLM requests for discovery or configuration,
+  no separate runtime, no additional runtime dependencies.
+
+### A look at the interface
+
+<img src="docs/assets/agent-picker.svg" alt="Illustrative agent picker: search, select researcher, inspect its model and thinking preferences" width="880">
+
+Select a specialist, then press **Tab** to configure its model and reasoning.
+
+<img src="docs/assets/model-configuration.svg" alt="Illustrative configuration view: search available models, then select a reasoning effort" width="100%">
+
+*UI previews of the current implementation, not screenshots captured from a
+live Maki session. Model names are examples; actual models and appearance
+depend on your Maki environment and theme.*
 
 ## Installation
 
-Add the following to the global Maki `init.lua` (usually
-`~/.config/maki/init.lua`):
+### 1. Prerequisites
 
-```lua
-maki.pack.add({ "https://github.com/pedroportasvieira/maki-agents" })
-```
+- [Maki](https://maki.sh/docs/) installed and a working model/provider configured.
+- An interactive Maki session for package and permission approval.
+- The plugin currently declares Maki 0.7.3 as its minimum version; this is a
+  provisional API compatibility floor, not a fully tested support matrix.
+  Use an up-to-date Maki build.
 
-Restart Maki or use its reload flow. Review the package and permission prompts.
-For testing an unmerged revision use a disposable config and specify the branch
-or commit in the package's `version` field. Maki's lockfile takes precedence;
-see [Lua packages](https://maki.sh/docs/packages/).
+### 2. Add the package
 
-### Updates and releases
+Open Maki's global configuration file (usually
+`~/.config/maki/init.lua`). Add this declaration, or add its entry to your existing
+`maki.pack.add` list.
 
-Run `/packupdate maki-agents` in Maki to update a package that tracks `main`.
-The project publishes a SemVer tag and GitHub Release on every merge to
-`main`. Pin a specific release with `version = "v0.1.0"` once available;
-changing an existing pin requires updating its lockfile entry. See the
-[release policy](docs/releases.md) and [GitHub Releases](https://github.com/pedroportasvieira/maki-agents/releases).
-
-## Usage
-
-Create `~/.agents/agents/researcher.md` (shared global) or
-`~/.config/maki/agents/researcher.md` (Maki-specific global):
-
-```markdown
----
-name: researcher
-description: Research and compare alternatives
-mode: primary
-# model: provider/model
-thinking: high
-skills:
-  - research
----
-
-You are a research specialist. Investigate credible sources and explain
-uncertainty. Ask clarifying questions before concluding.
-```
-
-Start Maki as usual. Use:
-
-| Command | Behavior |
-| --- | --- |
-| `/agent` | Select an agent in a compact, searchable picker |
-| `/agent researcher` | Start a new session with that agent |
-| `/agent default` | Start a new normal Maki session |
-
-Type to filter by name (case-insensitive); use Up/Down or Ctrl+P/Ctrl+N,
-Enter to open, Backspace to erase, Ctrl+U to clear, and Escape to cancel.
-If no custom agents are found, the picker shows a separate help section
-with full search paths and directory status, without a search box or counts.
-Long paths wrap; use Up/Down (or Home/End) to scroll the help section if
-necessary. Enter still opens a normal Maki session. Discovery errors are
-also logged. Model and persona details appear only for a custom selection.
-
-The existing conversation is not repurposed. Maki's session picker resumes
-previous chats. Selected agents contribute only their persona and suggested
-skill names to their own session; other agent definitions are not sent to
-the model. The plugin does not make model requests or register LLM tools.
-
-### Discovery and external libraries
-
-Agents are read afresh when opening the picker or selecting a name. The
-default installation needs no additional Lua configuration.
-
-| Precedence (low to high) | Agent directory | Scope |
-| --- | --- | --- |
-| 1 | `~/.agents/agents/` | Shared global |
-| 2 | `<Maki config>/agents/` (usually `~/.config/maki/agents/`) | Maki global |
-| 3 | Optional configured directories, in order | External libraries |
-| 4 | `<project>/.agents/agents/` | Shared project |
-| 5 | `<project>/.maki/agents/` | Maki project |
-
-Project paths are relative to the Git root, or the working directory outside
-Git (not the user's home). Only direct Markdown files are scanned. The home
-and Maki config paths come from native APIs, not fixed user paths.
-
-Later valid definitions take precedence over earlier ones. Duplicate names
-within a directory and invalid overrides are blocked and reported in the log.
-Missing standard directories are normal, not errors. The picker displays
-source scope and selected model/thinking. Project personas are not activated
-automatically; select only definitions you trust. Set `project_agents = false`
-to disable both project agent locations.
-
-The shared paths are a portability convention, not a standardized agent
-manifest. For interoperability use the common Markdown persona format and
-supported frontmatter fields. The plugin does not auto-import other harnesses'
-private directories or silently ignore their tool/permission restrictions.
-Use Maki-specific definitions when a persona requires Maki-only settings.
-
-Skills remain entirely managed by Maki. Its native discovery already covers
-`~/.agents/skills/`, `~/.config/maki/skills/`, `.agents/skills/`,
-`.maki/skills/` and additional compatibility paths. See
-[Maki skill discovery](https://maki.sh/docs/skills/). Do not duplicate its
-skill scanning or loading in this plugin.
-
-### Optional external libraries
-
-The custom package loader remains available for nonstandard directories,
-but is not needed for shared or Maki-specific paths:
-
-```lua
+~~~lua
 maki.pack.add({
     {
         src = "https://github.com/pedroportasvieira/maki-agents",
+        version = "main",
+    },
+})
+~~~
+
+Restart Maki and review the package installation and permission prompts.
+The plugin requests filesystem read/write and session creation permissions.
+It does not request shell execution, network access or agent delegation.
+
+No custom loader or agent directory configuration is required.
+
+### 3. Update or pin a release
+
+To update a package tracking main, run:
+
+~~~text
+/packupdate maki-agents
+~~~
+
+For reproducible installations, replace main with an exact tag from
+[GitHub Releases](https://github.com/pedroportasvieira/maki-agents/releases)
+(e.g. `v0.4.0`). Maki's lockfile takes precedence over version: when changing a
+pin, remove only this package's entry from `pack-lock.json`, then restart.
+See [Maki's package documentation](https://maki.sh/docs/packages/) for
+installation, locking and permission details.
+
+## Quick start
+
+### Create your first agent
+
+Create a shared global agent so it is available from every project:
+
+~~~sh
+mkdir -p ~/.agents/agents
+~~~
+
+Save the following as `~/.agents/agents/researcher.md`:
+
+~~~markdown
+---
+name: researcher
+description: Research and compare alternatives
+---
+
+You are a research specialist. Investigate credible sources,
+compare alternatives, explain uncertainty, and ask clarifying
+questions before drawing conclusions.
+~~~
+
+The example works without any additional skills or model configuration.
+You can also use plain Markdown without frontmatter; the filename becomes
+the agent name. See the [complete example](examples/agents/researcher.md).
+
+### Start a conversation
+
+Open Maki in your project and run:
+
+~~~text
+/agent
+~~~
+
+Search for researcher, press Enter, wait for the activation notification,
+and start chatting. Look for `agent:researcher` in the session status bar.
+
+| Command | Action |
+| --- | --- |
+| `/agent` | Open the agent picker |
+| `/agent researcher` | Open a new session directly with researcher |
+| `/agent default` | Open a normal Maki session |
+
+| Key | Action |
+| --- | --- |
+| Type / paste | Filter by name (case-insensitive) |
+| Up / Down, Ctrl+P / Ctrl+N | Navigate |
+| Home / End | Jump to first / last item |
+| Enter | Open the selected agent |
+| Tab | Configure the selected custom agent |
+| Backspace / Ctrl+U | Edit / clear search |
+| Esc | Close or cancel |
+
+## Configuration
+
+### Configure the model and reasoning in Maki
+
+1. Open `/agent` and highlight a custom agent.
+2. Press Tab, then search and select a model from Maki's available catalogue.
+3. Choose a reasoning effort if applicable and press Enter to save.
+4. Back in the agent picker, confirm the displayed settings, then open the agent.
+
+The configuration uses Maki's available authenticated model catalogue and model
+policy. If no models appear, check the native model picker and reopen the editor.
+
+- **Reset to agent defaults** removes local overrides and restores the
+  definition's settings.
+- **Inherit Maki model** explicitly uses the host's default model.
+- **Escape** cancels an unfinished edit without saving.
+- Editing a profile does not create a chat or alter an existing session.
+
+Reasoning options are model-specific. For the currently focused model,
+the plugin can show its native choices; for other models it presents requested
+effort names that Maki resolves when the new session opens. Models known not to
+support thinking skip that step. Check the effective native model and reasoning
+in the new session; Maki may fall back if a requested model is unavailable.
+
+### Agent definition format
+
+The Markdown body defines the role. All frontmatter fields are optional.
+
+| Field | Description |
+| --- | --- |
+| name | Lowercase letters, digits and hyphens; defaults to filename |
+| description | Short description shown in the picker |
+| mode | Only primary is supported |
+| model | Native Maki model specification, or inherit |
+| thinking | Native thinking setting, or inherit |
+| skills | List of native skill names relevant to the agent |
+
+Unknown fields, including tool and permission restrictions, are rejected.
+Skills are recommendations, not an access-control mechanism or an installer.
+
+For shared libraries, prefer omitting model and thinking from the persona,
+and set them locally in the picker instead.
+
+<details>
+<summary>Advanced: manage model preferences as a file</summary>
+
+Preferences are stored atomically in `agent-models.json` under Maki's global
+configuration directory, usually `~/.config/maki/agent-models.json`.
+Manual editing is optional.
+
+~~~json
+{
+  "researcher": {"model": "provider/model", "thinking": "medium"},
+  "reviewer": {"thinking": "high"}
+}
+~~~
+
+Precedence, per field: **local preference → agent frontmatter → native Maki
+default**. An omitted setting preserves the definition's value; inherit
+explicitly selects the native default. Unknown agent names are allowed so
+preferences survive library changes.
+
+The file is reloaded when the catalogue opens and before saving, preserving
+unrelated profiles. Concurrent writes from separate Maki processes are not locked.
+Only JSON objects with string model/thinking settings are supported; nulls,
+arrays, blank or malformed files are rejected. Invalid preferences block custom
+agent selection with an error; `/agent default` remains available.
+
+If you used the unreleased YAML preview, back up `agent-models.yaml` outside
+the configuration directory and reconfigure through the picker.
+
+</details>
+
+## Agent discovery
+
+Place definitions where they make sense for your workflow. No configuration is
+needed for the standard paths.
+
+| Priority (low → high) | Directory | Scope |
+| --- | --- | --- |
+| 1 | `~/.agents/agents/` | Shared global |
+| 2 | `<Maki config>/agents/` | Maki global (usually `~/.config/maki/agents/`) |
+| 3 | Explicit extra directories | External libraries |
+| 4 | `<project>/.agents/agents/` | Shared project |
+| 5 | `<project>/.maki/agents/` | Maki project |
+
+Later definitions override earlier ones with the same name. Duplicate names
+within a directory and invalid overrides are blocked and logged. Only direct
+Markdown files are scanned. The project root is the Git root, or the working
+directory outside Git (excluding the user's home). Missing optional directories
+are normal.
+
+Shared paths are a portability convention, not a guarantee of interoperability
+with every harness. Other harness-specific agent directories are not imported.
+
+### Skills
+
+Install skills through [Maki's native Agent Skills mechanism](https://maki.sh/docs/skills/).
+It supports shared `~/.agents/skills/` and `.agents/skills/` plus Maki-specific
+`~/.config/maki/skills/` and `.maki/skills/` paths, among others. To recommend an
+installed skill to a specialist, add its name to the definition:
+
+~~~yaml
+skills:
+  - research
+~~~
+
+The plugin does not implement a separate skill catalogue or restrict which
+tools a persona may use.
+
+<details>
+<summary>Advanced: additional libraries and project settings</summary>
+
+For nonstandard external directories, replace the basic package declaration
+with the following custom loader:
+
+~~~lua
+maki.pack.add({
+    {
+        src = "https://github.com/pedroportasvieira/maki-agents",
+        version = "main",
         data = {
             directories = { "/absolute/path/to/shared/agents" },
             project_agents = false,
@@ -125,105 +283,102 @@ maki.pack.add({
         require("maki_agents").setup(package.spec.data)
     end,
 })
-```
+~~~
 
-Use one package declaration, not both examples. Relative persona references
-are interpreted by the model from the original definition directory; the
-plugin does not expand or execute includes. Symlinked Markdown definitions
-are supported when the host can read their targets; relative references
-are based on the discovered path, not a guaranteed resolved symlink target.
-Keep referenced resources accessible at that path or provide explicit paths
-in the persona. A plain Markdown file without frontmatter is supported
-(the filename supplies the name).
+Use `project_agents = false` to disable both project agent locations.
+Leave it enabled (or omit it) to discover project agents normally.
 
-### Manifest
+Symlinked Markdown definitions work when Maki can read their targets.
+Relative persona references are interpreted from the discovered definition
+directory, not a guaranteed resolved symlink target. Keep referenced documents
+accessible there or provide explicit paths. The plugin does not expand or execute
+includes. Use one package declaration, not both.
 
-| Field | Meaning |
+</details>
+
+## FAQ
+
+**Why is my agent missing?** Open `/agent` and check the listed directories in
+the empty catalogue, verify the .md extension, and consult the Maki log for
+invalid fields, duplicates or filesystem errors. Definitions are scanned afresh;
+you do not need to restart Maki after editing them.
+
+**Does changing an agent affect old chats?** No. A snapshot of the selected
+persona is stored in the new session. Changes affect future sessions; resume
+old ones with Maki's session picker. Disabling or removing the plugin removes
+its prompt contribution even for existing sessions.
+
+**Is an agent a sandbox?** No. Personas guide behavior but do not enforce tool
+restrictions. Maki controls authorization. Only select trusted project
+definitions, and never store credentials in agent files.
+
+**Can agents delegate to each other?** This plugin is for interactive primary
+agents, not autonomous delegation or workflow orchestration. Use Maki's own
+capabilities for those use cases.
+
+**How do I uninstall?** Remove the package declaration from the global
+`init.lua`, reload Maki, and run `/packdel maki-agents` to remove the inactive
+package. Local preferences and agent definitions are separate; remove them
+only if you no longer want them.
+
+## Project status
+
+The plugin is pre-1.0. Automated tests cover the parser, discovery, preferences,
+session snapshots and picker behavior using a fake Maki host. They do not prove
+native TUI, provider or permission compatibility. Full live validation remains
+open; see the [validation status](docs/validation.md) and
+[interactive smoke procedure](docs/agent-smoke-test.md).
+
+Coverage is measured for Lua plugin source in pull-request CI using
+[LuaCov](https://lunarmodules.github.io/luacov/). Open the coverage badge to find
+the latest PR run, its summary and downloadable report. It is not a percentage
+badge for the main branch and does not measure native Maki execution.
+
+## Contributing
+
+Issues, bug reports, documentation improvements and focused pull requests are
+welcome. For a bug report, include the Maki version, plugin version/commit,
+OS, reproduction steps and relevant redacted logs or screenshots.
+
+1. Fork and clone the repository.
+2. Branch from main using the required `type/description` convention (for example,
+   `feature/model-search`, `bugfix/agent-discovery`, or `docs/install-guide`).
+3. Make a focused change, add tests and update documentation as needed.
+4. Run the tests and increment `VERSION` according to the release policy.
+5. Open a pull request targeting main.
+
+Run from the repository root with Lua 5.4 and Python 3:
+
+~~~sh
+lua5.4 tests/run.lua
+python3 -m unittest discover -s tests -p 'test_version.py'
+find lua plugin tests -name '*.lua' -exec sh -c 'for f do luac5.4 -p "$f" || exit 1; done' sh {} +
+~~~
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for branch naming, review and release rules,
+and [validation.md](docs/validation.md) for coverage and live test instructions.
+
+[Report a bug](https://github.com/pedroportasvieira/maki-agents/issues/new) ·
+[Browse issues](https://github.com/pedroportasvieira/maki-agents/issues) ·
+[Open a pull request](https://github.com/pedroportasvieira/maki-agents/pulls)
+
+## Documentation
+
+| Guide | Description |
 | --- | --- |
-| name | Lowercase letters, digits and hyphens; defaults to filename |
-| description | Optional single-line picker description |
-| mode | Optional; only `primary` is supported |
-| model | Optional Maki model spec; omit or use `inherit` for Maki's default behavior |
-| thinking | Optional native Maki thinking setting; omit or use `inherit` |
-| skills | Optional sequence of native skill names, recommended to the selected persona |
+| [Architecture](docs/architecture.md) | Design, permissions, session semantics and boundaries |
+| [Validation](docs/validation.md) | Automated checks, coverage and live compatibility |
+| [Interactive smoke test](docs/agent-smoke-test.md) | Reproduce discovery, configuration and session behavior |
+| [Contributing](CONTRIBUTING.md) | Contributor and branch rules |
+| [Releases](docs/releases.md) | Versioning, updates and publishing |
+| [Example agent](examples/agents/researcher.md) | A reusable Markdown persona |
+| [Visual assets](docs/assets/README.md) | Preview provenance and screenshot guidelines |
 
-The Markdown body is the persona. Unknown fields are rejected, including
-tool and permission fields: prompt text is not a security boundary. Skill
-names are advisory, not a filter or auto-install mechanism. Install actual
-Agent Skills using [Maki's native discovery paths](https://maki.sh/docs/skills/).
-Maki resolves model and thinking settings; an unavailable model may fall
-back according to its own session behavior.
+## License
 
-### Local model preferences
+[maki-agents](https://github.com/pedroportasvieira/maki-agents) is open source
+under the [MIT License](LICENSE).
 
-Keep shared personas independent of provider choices. Open `/agent`,
-highlight a custom agent and press Tab (configure). Search and select a
-model from Maki's own available catalogue, then choose a reasoning effort
-when applicable. Enter saves the final selection; Escape cancels without
-writing. The picker returns to the same agent and displays the saved
-effective settings. "Reset to agent defaults" removes its local overrides;
-"Inherit Maki model" uses the host's default model instead.
+This is an independent community plugin for Maki.
 
-The model list comes from `maki.model.available()` (authenticated providers
-and the native model policy), not a separate provider catalogue. An empty
-list may mean the native discovery has not finished; reopen the editor to
-refresh. No session is created or modified while configuring an agent.
-For the focused model the UI can use its native thinking options; otherwise
-it offers requested effort names and lets Maki resolve them when opening
-the new session. Models known not to support thinking skip the effort step.
-
-The plugin saves preferences atomically in `agent-models.json` in the Maki
-global config directory (usually `~/.config/maki/agent-models.json`).
-No manual editing is needed. The equivalent optional file format is:
-
-```json
-{
-  "researcher": {"model": "provider/model", "thinking": "medium"},
-  "reviewer": {"thinking": "high"}
-}
-```
-
-Keys are discovered agent names. Only `model` and `thinking` are supported.
-Each specified field overrides the selected definition's frontmatter;
-omitted fields keep the definition's setting, and `inherit` explicitly
-clears a definition setting to use Maki's native default. Unknown agent
-names are permitted so preferences survive library changes. The file is
-read afresh by `/agent`; the picker displays the effective values. Existing
-sessions and persona files are untouched. No custom loader is required.
-
-An absent file is normal. JSON objects and string values are required;
-nulls, arrays (even empty ones), and blank files are invalid. If you tested
-the unreleased YAML preview, back up `agent-models.yaml` outside the config
-directory and reconfigure the agents in the UI; the plugin will not silently
-ignore it when the JSON file is absent. Invalid or unreadable preferences block custom
-agent selection with a visible error instead of silently ignoring the
-intended model. `/agent default` still works. Model identifiers and supported
-thinking levels are resolved by Maki, which may fall back on unavailable
-models; verify the native session indicator. This is a Maki-local
-configuration, not a cross-harness standard. The file is reloaded before
-saving, preserving unrelated profiles; simultaneous writes from separate
-Maki processes are not locked.
-
-### Session semantics
-
-The selected persona is snapshotted in Maki's per-session plugin data as
-the new blank chat opens. Wait for the activation confirmation before sending
-the first message. The plugin never submits that message automatically. Resuming the same chat does not depend on the
-original file still existing. Changes apply to new sessions, not existing
-snapshots. Native settings, permission prompts, tools, project instructions,
-compaction and caching remain controlled by Maki. No separate agent runtime,
-delegation, network access, model calls or shell execution is implemented by
-the plugin.
-
-Plugin data is local and can contain persona text. Do not store credentials
-or secrets in agent definitions. Only select trusted project definitions.
-Removing the plugin also removes its prompt contribution; do not assume an
-old session retains the role when the plugin is disabled.
-
-## Development
-
-See [architecture](docs/architecture.md), [validation](docs/validation.md)
-and [contributing](CONTRIBUTING.md). The repository uses Lua compatible with
-Maki's Luau runtime, without external runtime dependencies.
-
-Licensed under the [MIT License](LICENSE).
+[Back to top](#what-is-maki-agents)

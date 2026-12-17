@@ -20,6 +20,29 @@ prompt composition, session creation, persistence, isolation and failure
 handling against a fake Maki host. It does not exercise Maki's actual YAML
 decoder, native JSON decoder/schema validator, session APIs, permissions or TUI.
 
+### Line coverage
+
+Pull-request CI runs the same Lua suite under [LuaCov](https://lunarmodules.github.io/luacov/)
+and publishes the measured summary and `lua-coverage` report artifact. Coverage
+includes `lua/` and `plugin/`, including untested source files; it excludes
+tests and development tooling. This is line coverage under the fake host,
+not branch coverage or native Maki coverage. There is no minimum threshold yet.
+
+To reproduce locally with Lua 5.4, LuaRocks and its development headers:
+
+```sh
+luarocks --lua-version=5.4 --local install luacov 0.17.0-1
+eval "$(luarocks --lua-version=5.4 path)"
+rm -f luacov.stats.out luacov.report.out
+lua5.4 -lluacov tests/run.lua
+luacov
+```
+
+Open `luacov.report.out` for line counts and the summary. CI attaches the
+report to each successful PR run; the README links to those runs rather than
+claiming a continuously updated main-branch percentage. No external coverage
+account, token, or extra runtime dependency is required.
+
 ## Required live smoke tests
 
 Follow the [interactive smoke procedure](agent-smoke-test.md) for a reproducible custom-agent discovery, activation and resume check.
