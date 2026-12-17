@@ -6,14 +6,33 @@ local MAX_BYTES = 65536
 
 -- The only supported fields are native session model and thinking settings.
 -- Never allow local preferences to replace a persona, tools, or permissions.
-function M.parse(text, decode)
+local schema = {
+    type = "object",
+    additionalProperties = {
+        type = "object",
+        additionalProperties = false,
+        properties = {
+            model = {type = "string"},
+            thinking = {type = "string"},
+        },
+    },
+}
+
+function M.parse(text, json)
     if type(text) ~= "string" or #text > MAX_BYTES then
         return nil, "preferences must be a text file of at most 64 KiB"
     end
-    if not text:find("%S") then return {} end
-    local ok, value, err = pcall(decode, text)
+    -- Native JSON retains null as maki.NIL and preserves array identity,
+    -- including empty arrays. Validate shape before plain Lua iteration.
+    local ok, value, err = pcall(json.decode, text)
     if not ok or err or type(value) ~= "table" then
-        return nil, "invalid preferences YAML mapping"
+        return nil, "invalid preferences JSON object"
+    end
+    local compiled, validator = pcall(json.schema_validator, schema)
+    if not compiled or not validator then return nil, "cannot validate preferences schema" end
+    local checked, violations = pcall(function() return validator:validate(value) end)
+    if not checked or violations ~= nil then
+        return nil, "expected an object of agent profiles containing only string model/thinking settings"
     end
     return M.validate(value)
 end
@@ -39,16 +58,26 @@ end
 function M.load(host)
     local config = host.env.config_dir()
     if not config then return {} end
-    local path = host.fs.joinpath(config, "agent-models.yaml")
+    local path = host.fs.joinpath(config, "agent-models.json")
     local meta, err = host.fs.metadata(path)
     if err then return nil, path .. ": cannot inspect preferences" end
-    if not meta then return {} end
+    if not meta then
+        -- YAML existed only in unmerged previews. Never silently discard a
+        -- user's preview configuration or overwrite it during migration.
+        local legacy = host.fs.joinpath(config, "agent-models.yaml")
+        local old, old_err = host.fs.metadata(legacy)
+        if old_err then return nil, legacy .. ": cannot inspect preview preferences" end
+        if old then
+            return nil, legacy .. ": preview YAML found; back it up and reconfigure through /agent"
+        end
+        return {}
+    end
     if not meta.is_file or type(meta.size) ~= "number" or meta.size > MAX_BYTES then
         return nil, path .. ": expected a regular file of at most 64 KiB"
     end
     local text = host.fs.read(path)
     if not text then return nil, path .. ": cannot read preferences" end
-    local profiles, parse_err = M.parse(text, host.yaml.decode)
+    local profiles, parse_err = M.parse(text, host.json)
     if not profiles then return nil, path .. ": " .. parse_err end
     return profiles
 end
@@ -68,11 +97,15 @@ function M.update(host, name, profile)
     if not valid then return nil, validation_err end
     local text, encode_err
     if next(profiles) == nil then text = "{}\n"
-    else text, encode_err = host.yaml.encode(profiles) end
+    else text, encode_err = host.json.encode(profiles) end
     if type(text) ~= "string" or #text > MAX_BYTES then
         return nil, tostring(encode_err or "preferences exceed size limit")
     end
-    local path = host.fs.joinpath(config, "agent-models.yaml")
+    local path = host.fs.joinpath(config, "agent-models.json")
+    -- Verify the serialized representation as well (including empty
+    -- mappings) before replacing the previous valid file.
+    local verified, verify_err = M.parse(text, host.json)
+    if not verified then return nil, verify_err end
     local ok, write_err = host.fs.atomic_write(path, text)
     if not ok then return nil, tostring(write_err or "cannot write model preferences") end
     return profiles

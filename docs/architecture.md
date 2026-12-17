@@ -18,7 +18,9 @@ storage.
 | picker | Size, filter and navigate a compact local list using Maki UI |
 | maki_agents | Register commands, prompt hint and focus event |
 
-Definitions are ordinary text; the native YAML decoder is the only parser.
+Definitions are ordinary text parsed with the native YAML decoder.
+Local preferences use the native JSON decoder and JSON Schema validator,
+which preserve null and array identity before semantic validation.
 A selected definition is snapshotted locally; no other persona enters the
 model context. The prompt hint is a session-scoped aggregate contribution,
 not a replacement for the host system prompt. It preserves native prompt
@@ -44,7 +46,7 @@ security-related fields to make a foreign agent appear compatible.
 
 Local model preferences are applied after persona discovery, in memory,
 without modifying source definitions or snapshots. The Maki config's
-`agent-models.yaml` accepts only model/thinking overrides, independently for
+`agent-models.json` accepts only model/thinking overrides, independently for
 each field. Invalid preferences block custom selection; native default
 sessions remain available. No provider-specific settings are hardcoded.
 Tab opens a configuration view inside the picker, using the native available

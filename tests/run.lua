@@ -466,12 +466,42 @@ end)
 
 local Preferences = require("maki_agents.preferences")
 
+-- Fake native JSON boundary. Tags distinguish arrays and null from objects;
+-- the real native decoder/schema validator is exercised by the smoke test.
+local json_array = {}
+local json_null = {}
+local function fake_json(decode, encode)
+    local function object(value)
+        return type(value) == "table" and value ~= json_null
+            and getmetatable(value) ~= json_array
+    end
+    return {
+        decode = decode,
+        encode = encode,
+        schema_validator = function(schema)
+            equal(schema.type, "object")
+            equal(schema.additionalProperties.type, "object")
+            equal(schema.additionalProperties.additionalProperties, false)
+            return {validate = function(_, value)
+                if not object(value) then return {"root must be object"} end
+                for _, profile in pairs(value) do
+                    if not object(profile) then return {"profile must be object"} end
+                    for key, setting in pairs(profile) do
+                        local rule = schema.additionalProperties.properties[key]
+                        if not rule or type(setting) ~= rule.type then return {"invalid setting"} end
+                    end
+                end
+            end}
+        end,
+    }
+end
+
 test("local preferences override individual settings without changing persona", function()
     local a = plain(); a.model = "original/model"; a.thinking = "high"
     local b = plain(); b.name = "other"; b.thinking = "high"
-    local profiles = assert(Preferences.parse("profile", function()
+    local profiles = assert(Preferences.parse("profile", fake_json(function()
         return {reviewer={model="custom/model"}, other={thinking="inherit"}}
-    end))
+    end)))
     Preferences.apply({a,b}, profiles)
     equal(a.model,"custom/model"); equal(a.thinking,"high")
     equal(a.body,"You are a reviewer.")
@@ -488,22 +518,22 @@ test("preferences reject malformed or unsupported values", function()
         {reviewer={model="a\nb"}},
         {reviewer="model"},
     }) do
-        local result = Preferences.parse("data", function() return value end)
+        local result = Preferences.parse("data", fake_json(function() return value end))
         equal(result,nil)
     end
-    equal(Preferences.parse("data",function() error("bad yaml") end),nil)
+    equal(Preferences.parse("data",fake_json(function() error("bad json") end)),nil)
 end)
 
 test("optional preferences load dynamically from native config", function()
     local h, files = fake()
     h.env = {config_dir=function() return "/custom/config" end}
-    h.yaml = {decode=function(text)
+    h.json = fake_json(function(text)
         if text == "first" then return {reviewer={model="provider/first"}} end
         if text == "second" then return {reviewer={model="provider/second"}} end
-        return nil,"bad yaml"
-    end}
+        return nil,"bad json"
+    end)
     equal(next(assert(Preferences.load(h))),nil)
-    local path = "/custom/config/agent-models.yaml"
+    local path = "/custom/config/agent-models.json"
     files[path]="first"
     equal(assert(Preferences.load(h)).reviewer.model,"provider/first")
     files[path]="second"
@@ -520,11 +550,11 @@ test("preferences apply to native session creation and not existing sessions", f
     h.uv={os_homedir=function() return "/home/test" end,cwd=function() return "/product" end}
     h.fs.root=function() return "/product" end
     h.fs.normalize=function(path) return path end
-    h.yaml={decode=function(text)
+    h.json=fake_json(function(text)
         if text == "one" then return {reviewer={model="provider/one",thinking="medium"}} end
         if text == "two" then return {reviewer={model="provider/two",thinking="high"}} end
-        return nil,"bad yaml"
-    end}
+        return nil,"bad json"
+    end)
     h.log.info=function() end
     h.api={
         register_command=function(spec) commands[spec.name]=spec end,
@@ -538,7 +568,7 @@ test("preferences apply to native session creation and not existing sessions", f
     local source="/home/test/.agents/agents/reviewer.md"
     directories["/home/test/.agents/agents"]={{"reviewer.md","link"}}
     files[source]="Canonical persona"
-    local path="/config/agent-models.yaml"
+    local path="/config/agent-models.json"
     files[path]="one"
     _G.maki=h
     local ok,err=pcall(function()
@@ -636,13 +666,11 @@ end)
 
 test("saved profiles preserve other agents and reset restores manifest", function()
     local h,files= fake()
-    local path="/config/agent-models.yaml"
+    local path="/config/agent-models.json"
     h.env={config_dir=function() return "/config" end}
     local stored={other={model="provider/other"}}
-    h.yaml={
-        decode=function() return stored end,
-        encode=function(value) stored=value; return "encoded" end,
-    }
+    h.json=fake_json(function() return stored end,
+        function(value) stored=value; return "encoded" end)
     files[path]="existing"
     local a=plain(); a.model="original/model"; a.thinking="high"
     Preferences.apply({a},{})
@@ -658,16 +686,64 @@ end)
 
 test("failed writes and malformed existing config do not overwrite file", function()
     local h,files=fake()
-    local path="/config/agent-models.yaml"
+    local path="/config/agent-models.json"
     h.env={config_dir=function() return "/config" end}
     files[path]="existing"
-    h.yaml={decode=function() return {other={model="provider/other"}} end,encode=function() return "new" end}
+    h.json=fake_json(function() return {other={model="provider/other"}} end,function() return "new" end)
     h.fs.atomic_write=function() return nil,"disk full" end
     local result,err=Preferences.update(h,"reviewer",{model="provider/z"})
     equal(result,nil); equal(err,"disk full"); equal(files[path],"existing")
-    h.yaml.decode=function() return nil,"invalid" end
+    h.json.decode=function() return nil,"invalid" end
     result=Preferences.update(h,"reviewer",{model="provider/z"})
     equal(result,nil); equal(files[path],"existing")
+end)
+
+test("JSON schema rejects null settings and empty arrays at either level", function()
+    local fixtures = {
+        ["[]"] = setmetatable({}, json_array),
+        ['{"reviewer":[]}'] = {reviewer=setmetatable({},json_array)},
+        ['{"reviewer":{"model":null}}'] = {reviewer={model=json_null}},
+        ['{"reviewer":{"thinking":null}}'] = {reviewer={thinking=json_null}},
+        ['{"reviewer":null}'] = {reviewer=json_null},
+        ["{}"] = {},
+        ['{"reviewer":{}}'] = {reviewer={}},
+    }
+    local json = fake_json(function(text)
+        if fixtures[text] then return fixtures[text] end
+        return nil,"invalid JSON"
+    end)
+    for _, text in ipairs({"[]",'{"reviewer":[]}','{"reviewer":{"model":null}}',
+        '{"reviewer":{"thinking":null}}','{"reviewer":null}',"", "{"}) do
+        local result = Preferences.parse(text,json)
+        equal(result,nil)
+    end
+    assert(Preferences.parse("{}",json))
+    assert(Preferences.parse('{"reviewer":{}}',json))
+end)
+
+test("preview YAML is preserved and cannot be silently ignored", function()
+    local h,files=fake()
+    h.env={config_dir=function() return "/config" end}
+    local old="/config/agent-models.yaml"
+    files[old]="reviewer:\n  model: provider/old"
+    local result,err=Preferences.load(h)
+    equal(result,nil); assert(err:find("preview YAML",1,true))
+    result=Preferences.update(h,"reviewer",{model="provider/new"})
+    equal(result,nil); equal(files[old],"reviewer:\n  model: provider/old")
+    equal(files["/config/agent-models.json"],nil)
+end)
+
+test("invalid serialized JSON never replaces valid preferences", function()
+    local h,files=fake()
+    h.env={config_dir=function() return "/config" end}
+    local path="/config/agent-models.json"
+    files[path]="{}"
+    h.json=fake_json(function(text)
+        if text=="{}" then return {} end
+        return setmetatable({},json_array)
+    end,function() return "[]" end)
+    equal(Preferences.update(h,"reviewer",{model="provider/model"}),nil)
+    equal(files[path],"{}")
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))

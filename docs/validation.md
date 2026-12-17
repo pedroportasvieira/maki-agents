@@ -18,7 +18,7 @@ find lua plugin tests -name '*.lua' -exec sh -c 'for f do luac5.4 -p "$f" || exi
 The test runner exercises the parser with an injected decoder, discovery,
 prompt composition, session creation, persistence, isolation and failure
 handling against a fake Maki host. It does not exercise Maki's actual YAML
-decoder, session APIs, permissions or TUI.
+decoder, native JSON decoder/schema validator, session APIs, permissions or TUI.
 
 ## Required live smoke tests
 
@@ -39,7 +39,7 @@ unexecuted check as passed.
 | First and subsequent turns | Only selected persona in system prompt; ordinary sessions unaffected |
 | Resume/reload | Persona snapshot and indicator survive, including a changed source file |
 | Skills | Native discovery and on-demand loading work; no false restriction |
-| Cancellation/errors | No unexpected model call, no existing chat deleted or altered; empty catalogue and write failure visible, malformed preferences not overwritten |
+| Cancellation/errors | No unexpected model call, no existing chat deleted or altered; empty catalogue and write failure visible; malformed JSON, nulls and arrays rejected, invalid preferences not overwritten |
 | Permissions | No unnecessary grants; inherited native approval behavior unchanged |
 | Token use | No extra model requests; compare actual input/cached/output token counts against baseline |
 
