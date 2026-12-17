@@ -3,7 +3,6 @@
 <img src="docs/assets/banner.svg" alt="maki-agents — reusable agents for your terminal" width="100%">
 
 [![CI](https://github.com/pedroportasvieira/maki-agents/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/pedroportasvieira/maki-agents/actions/workflows/ci.yml)
-[![Coverage reports](https://img.shields.io/badge/coverage-PR%20reports-4c956c)](https://github.com/pedroportasvieira/maki-agents/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/pedroportasvieira/maki-agents?sort=semver)](https://github.com/pedroportasvieira/maki-agents/releases)
 [![License](https://img.shields.io/github/license/pedroportasvieira/maki-agents)](LICENSE)
 [![Maki](https://img.shields.io/badge/Maki-plugin-689d6a)](https://maki.sh/)
@@ -19,7 +18,7 @@
 
 [maki-agents](https://github.com/pedroportasvieira/maki-agents) is a lightweight
 plugin for [Maki](https://maki.sh/) that lets you turn Markdown personas into
-selectable, interactive agents. Use it to keep a researcher, developer, reviewer,
+selectable, interactive agents. Use it to keep a product manager, developer, reviewer,
 or any other specialist available wherever you work, without copying prompts
 into every new conversation.
 
@@ -42,7 +41,7 @@ switch roles by opening a new chat without repurposing the existing one.
 
 ### A look at the interface
 
-<img src="docs/assets/agent-picker.svg" alt="Illustrative agent picker: search, select researcher, inspect its model and thinking preferences" width="880">
+<img src="docs/assets/agent-picker.svg" alt="Illustrative agent picker: search, select product-manager, inspect its model and thinking preferences" width="880">
 
 Select a specialist, then press **Tab** to configure its model and reasoning.
 
@@ -56,11 +55,7 @@ depend on your Maki environment and theme.*
 
 ### 1. Prerequisites
 
-- [Maki](https://maki.sh/docs/) installed and a working model/provider configured.
-- An interactive Maki session for package and permission approval.
-- The plugin currently declares Maki 0.7.3 as its minimum version; this is a
-  provisional API compatibility floor, not a fully tested support matrix.
-  Use an up-to-date Maki build.
+- [Maki 0.7.3+](https://maki.sh/).
 
 ### 2. Add the package
 
@@ -108,22 +103,22 @@ Create a shared global agent so it is available from every project:
 mkdir -p ~/.agents/agents
 ~~~
 
-Save the following as `~/.agents/agents/researcher.md`:
+Save the following as `~/.agents/agents/product-manager.md`:
 
 ~~~markdown
 ---
-name: researcher
-description: Research and compare alternatives
+name: product-manager
+description: Prioritize product outcomes and define requirements
 ---
 
-You are a research specialist. Investigate credible sources,
-compare alternatives, explain uncertainty, and ask clarifying
-questions before drawing conclusions.
+You are a product manager. Clarify user needs and business goals,
+prioritize opportunities, define measurable outcomes, and translate
+requirements into actionable work for engineering.
 ~~~
 
 The example works without any additional skills or model configuration.
 You can also use plain Markdown without frontmatter; the filename becomes
-the agent name. See the [complete example](examples/agents/researcher.md).
+the agent name. See the [complete example](examples/agents/product-manager.md).
 
 ### Start a conversation
 
@@ -133,13 +128,13 @@ Open Maki in your project and run:
 /agent
 ~~~
 
-Search for researcher, press Enter, wait for the activation notification,
-and start chatting. Look for `agent:researcher` in the session status bar.
+Search for product-manager, press Enter, wait for the activation notification,
+and start chatting. Look for `agent:product-manager` in the session status bar.
 
 | Command | Action |
 | --- | --- |
 | `/agent` | Open the agent picker |
-| `/agent researcher` | Open a new session directly with researcher |
+| `/agent product-manager` | Open a new session directly with product-manager |
 | `/agent default` | Open a normal Maki session |
 
 | Key | Action |
@@ -204,7 +199,7 @@ Manual editing is optional.
 
 ~~~json
 {
-  "researcher": {"model": "provider/model", "thinking": "medium"},
+  "product-manager": {"model": "provider/model", "thinking": "medium"},
   "reviewer": {"thinking": "high"}
 }
 ~~~
@@ -256,7 +251,7 @@ installed skill to a specialist, add its name to the definition:
 
 ~~~yaml
 skills:
-  - research
+  - product-management
 ~~~
 
 The plugin does not implement a separate skill catalogue or restrict which
@@ -371,7 +366,7 @@ and [validation.md](docs/validation.md) for coverage and live test instructions.
 | [Interactive smoke test](docs/agent-smoke-test.md) | Reproduce discovery, configuration and session behavior |
 | [Contributing](CONTRIBUTING.md) | Contributor and branch rules |
 | [Releases](docs/releases.md) | Versioning, updates and publishing |
-| [Example agent](examples/agents/researcher.md) | A reusable Markdown persona |
+| [Example agent](examples/agents/product-manager.md) | A reusable Markdown persona |
 | [Visual assets](docs/assets/README.md) | Preview provenance and screenshot guidelines |
 
 ## License

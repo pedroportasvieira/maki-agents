@@ -1,7 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" role="img" aria-label="maki-agents — primary agents for Maki">
-<title>maki-agents — primary agents for Maki</title>
-<defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#161e23"/><stop offset="1" stop-color="#263b37"/></linearGradient><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#90aa96" opacity=".13"/></pattern></defs>
-<rect width="1200" height="340" rx="20" fill="url(#bg)"/><rect width="1200" height="340" rx="20" fill="url(#dots)"/>
-<g font-family="system-ui, sans-serif"><text x="64" y="78" fill="#a5c9a6" font-size="17" font-weight="650" letter-spacing="3">PRIMARY AGENTS FOR MAKI</text><text x="60" y="158" fill="#f3f1e7" font-size="72" font-weight="750" letter-spacing="-2">maki<tspan fill="#91c6a5">-agents</tspan></text><text x="65" y="211" fill="#d2dfd5" font-size="26">Reusable specialists. Your models.</text><text x="65" y="247" fill="#d2dfd5" font-size="26">One terminal.</text><text x="65" y="299" fill="#99ada2" font-size="15" font-weight="600" letter-spacing="1.6">MARKDOWN PERSONAS  /  NATIVE SESSIONS  /  LOCAL PREFERENCES</text></g>
-<g transform="translate(735 58)" font-family="ui-monospace, SFMono-Regular, Consolas, monospace"><rect x="11" y="13" width="397" height="232" rx="14" fill="#0c1314" opacity=".55"/><rect width="397" height="232" rx="14" fill="#202827" stroke="#647d6b" stroke-width="1.5"/><path d="M1 43H396" stroke="#52655b"/><circle cx="22" cy="22" r="4" fill="#e38e78"/><circle cx="37" cy="22" r="4" fill="#dfbc76"/><circle cx="52" cy="22" r="4" fill="#98c49f"/><text x="77" y="27" fill="#a6b8ad" font-size="14">maki /agent</text><text x="22" y="74" fill="#b9cbbd" font-size="15">Search: _</text><text x="23" y="106" fill="#b7c3ba" font-size="17">  developer</text><rect x="15" y="117" width="367" height="33" rx="5" fill="#41614e"/><text x="23" y="140" fill="#f2f4e7" font-size="17" font-weight="bold">› researcher</text><text x="23" y="174" fill="#b7c3ba" font-size="17">  reviewer</text><text x="23" y="211" fill="#99caa5" font-size="14">Tab configure · Enter open</text></g>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" role="img" aria-label="maki-agents — Maki-inspired logo with connected agent profiles">
+<title>maki-agents — reusable agents for Maki</title>
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#131a1c"/><stop offset="1" stop-color="#23372f"/></linearGradient>
+  <radialGradient id="glow"><stop stop-color="#538e6d" stop-opacity=".24"/><stop offset="1" stop-color="#538e6d" stop-opacity="0"/></radialGradient>
+  <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" fill="none" stroke="#90b4a1" stroke-opacity=".065"/></pattern>
+</defs>
+<rect width="1200" height="340" rx="20" fill="url(#bg)"/>
+<rect width="1200" height="340" rx="20" fill="url(#grid)"/>
+<circle cx="957" cy="170" r="220" fill="url(#glow)"/>
+<g font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+  <text x="64" y="77" fill="#9fc6ad" font-size="16" font-weight="650" letter-spacing="3">PRIMARY AGENTS FOR MAKI</text>
+  <text x="60" y="169" fill="#f3f4eb" font-size="76" font-weight="760" letter-spacing="-3">maki<tspan fill="#9bcfa9">-agents</tspan></text>
+  <text x="65" y="221" fill="#cddbd1" font-size="24">Your specialists. Your models.</text>
+  <text x="65" y="256" fill="#cddbd1" font-size="24">One native conversation at a time.</text>
+  <text x="65" y="304" fill="#8da99c" font-size="14" font-weight="600" letter-spacing="1.5">MARKDOWN PERSONAS  /  NATIVE SESSIONS</text>
+</g>
+<g fill="none" stroke="#77a88b" stroke-width="2.5" stroke-linecap="round" opacity=".8">
+  <path d="M929 145L824 91"/><path d="M991 143L1092 85"/><path d="M960 214L961 273"/>
+</g>
+<g font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+  <circle cx="960" cy="169" r="80" fill="#101b1a" stroke="#83b995" stroke-width="3"/>
+  <circle cx="960" cy="169" r="68" fill="#294637" stroke="#4d7e62" stroke-width="1.5"/>
+  <path d="M917 192V144L938 171L960 144L982 171L1003 144V192" fill="none" stroke="#e9f4e9" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="824" cy="91" r="38" fill="#172322" stroke="#83b995" stroke-width="2"/>
+  <circle cx="824" cy="84" r="10" fill="#a5d6b3"/><path d="M803 106Q824 88 845 106" fill="none" stroke="#a5d6b3" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="1092" cy="85" r="38" fill="#172322" stroke="#83b995" stroke-width="2"/>
+  <circle cx="1092" cy="78" r="10" fill="#a5d6b3"/><path d="M1071 100Q1092 82 1113 100" fill="none" stroke="#a5d6b3" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="961" cy="273" r="38" fill="#172322" stroke="#83b995" stroke-width="2"/>
+  <circle cx="961" cy="266" r="10" fill="#a5d6b3"/><path d="M940 288Q961 270 982 288" fill="none" stroke="#a5d6b3" stroke-width="6" stroke-linecap="round"/>
+  <g fill="#c5dac9" font-size="13" font-weight="650" letter-spacing=".8">
+    <text x="824" y="142" text-anchor="middle">PM</text>
+    <text x="1092" y="136" text-anchor="middle">DEV</text>
+    <text x="1015" y="304">QA</text>
+  </g>
+</g>
 </svg>

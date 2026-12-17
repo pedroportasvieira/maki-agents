@@ -1,6 +1,6 @@
 # Visual assets
 
-The banner is an original SVG for this project. The two UI previews are
+The banner is an original SVG for this project, combining a stylized Maki-inspired monogram with distinct agent profiles. It is not an official Maki logo. The two UI previews are
 illustrative SVGs based on the picker and model editor implementation, not
 native Maki screenshots. Their colors and example model catalogue are
 illustrative; no provider credentials or private paths are represented.
