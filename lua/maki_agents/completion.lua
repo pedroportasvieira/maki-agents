@@ -31,11 +31,11 @@ function M.marks(matches, query, cursor, max_width, ui)
         return ui and ui.truncate_text(text, max_width).head or text:sub(1, max_width)
     end
     if query == nil then return {} end
-    local kind, _, agent = Matcher.resolve(matches, query)
+    local kind, ranked, agent = Matcher.resolve(matches, query)
     if query == "" then
         local names = {}
-        for i = 1, math.min(#matches, MAX_NAMES) do names[i] = clean(matches[i].name) end
-        if #matches > MAX_NAMES then names[#names + 1] = string.format(MORE_MARK, #matches - MAX_NAMES) end
+        for i = 1, math.min(#ranked, MAX_NAMES) do names[i] = clean(ranked[i].name) end
+        if #ranked > MAX_NAMES then names[#names + 1] = string.format(MORE_MARK, #ranked - MAX_NAMES) end
         return { span_mark(cursor, { clean(fit(table.concat(names, " · ") .. ENTER_HINT)), "dim" }, "eol") }
     end
     if kind == "select" then
@@ -50,8 +50,8 @@ function M.marks(matches, query, cursor, max_width, ui)
         return { span_mark(cursor, { NONE_TEXT, "dim" }, "eol") }
     end
     local shown = {}
-    for i = 1, math.min(#matches, MAX_NAMES) do shown[i] = clean(matches[i].name) end
-    if #matches > MAX_NAMES then shown[#shown + 1] = string.format(MORE_MARK, #matches - MAX_NAMES) end
+    for i = 1, math.min(#ranked, MAX_NAMES) do shown[i] = clean(ranked[i].name) end
+    if #ranked > MAX_NAMES then shown[#shown + 1] = string.format(MORE_MARK, #ranked - MAX_NAMES) end
     return { span_mark(cursor, { clean(fit(table.concat(shown, " · ") .. ENTER_HINT)), "dim" }, "eol") }
 end
 
@@ -59,7 +59,8 @@ end
 -- Registers InputChanged/ModeChanged; candidates_fn returns agent names
 -- (ordered, default first) once per mode entry per session.
 function M.attach(host, candidates_fn, max_width)
-    local session_id, version, placed, warned
+    local session_id, version, warned
+    local placed = {} -- session_id -> version last decorated
     local names_by_session = {}
 
     local function decorate(sid, ver, marks)
@@ -69,40 +70,43 @@ function M.attach(host, candidates_fn, max_width)
         })
         if not ok then host.log.error("maki-agents: " .. tostring(res))
         elseif not res then host.log.debug("maki-agents: completion decorate skipped: " .. tostring(err))
-        elseif #marks > 0 then placed = sid end
+        elseif #marks > 0 then placed[sid] = ver
+        else placed[sid] = nil end
+    end
+
+    local function clear(sid)
+        local ver = placed[sid]
+        if not ver then return end
+        placed[sid] = nil
+        decorate(sid, ver, {})
     end
 
     local function on_mode()
         local mode = host.fn and host.fn.mode and host.fn.mode() or "n"
         if mode ~= "i" then
-            if placed then
-                local sid, ver = placed, version
-                placed = nil
-                if sid == session_id then decorate(sid, ver, {}) end
-            end
+            if session_id then clear(session_id) end
             names_by_session = {}
         end
     end
 
     local function on_input(event)
         local data = event.data or {}
+        if data.session_id ~= session_id then
+            for sid in pairs(placed) do clear(sid) end
+            session_id, names_by_session = data.session_id, {}
+        end
+        version = data.version
         if data.text == nil then
             if not warned then
                 warned = true
                 host.log.info("maki-agents: input text unavailable; agent suggestions disabled")
             end
+            if session_id then clear(session_id) end
             return
         end
-        if data.session_id ~= session_id then
-            session_id, names_by_session = data.session_id, {}
-        end
-        version = data.version
         local query = M.parse(data.text, data.cursor)
         if not query then
-            if placed and placed == session_id then
-                placed = nil
-                decorate(session_id, version, {})
-            end
+            if session_id then clear(session_id) end
             return
         end
         local names = names_by_session[session_id]

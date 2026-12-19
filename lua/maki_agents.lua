@@ -73,7 +73,7 @@ function M.setup(opts)
     end
 
     local function choose(name)
-        if name == "default" then select_agent({ name = "default" }); return end
+        if name:lower() == "default" then select_agent({ name = "default" }); return end
         local _, ordered, errors, locations, preference_err = catalog()
         if preference_err then
             maki.ui.flash("Invalid agent model preferences: " .. preference_err)
@@ -110,9 +110,9 @@ function M.setup(opts)
     })
     Completion.attach(maki, function()
         -- Quiet discovery: suggestions do not log or report root status.
-        local by_name = Catalog.discover(maki.fs, maki.yaml.decode, Paths.roots(maki, opts))
+        local _, ordered = Catalog.discover(maki.fs, maki.yaml.decode, Paths.roots(maki, opts))
         local names = { Picker.default_agent().name }
-        for _, agent in ipairs(by_name) do names[#names + 1] = agent.name end
+        for _, agent in ipairs(ordered) do names[#names + 1] = agent.name end
         return names
     end)
     maki.api.create_autocmd("SessionFocusChanged", {

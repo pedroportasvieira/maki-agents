@@ -632,6 +632,8 @@ test("preferences apply to native session creation and not existing sessions", f
         assert(flashes[#flashes]:find("Invalid agent model preferences",1,true))
         command({fargs={"default"}})
         equal(#sessions,3); equal(sessions[3].model,nil)
+        command({fargs={"DEFAULT"}})
+        equal(#sessions,4); equal(sessions[4].model,nil)
     end)
     _G.maki=nil
     package.loaded["maki_agents"]=nil
@@ -816,13 +818,15 @@ test("matcher ranks prefix over substring, case-insensitive and stable", functio
 end)
 
 test("matcher treats pattern characters literally and prefers exact", function()
-    local items = { {name="a.b"}, {name="axb"}, {name="c[a]"}, {name="dev"}, {name="dev-ops"} }
+    local items = { {name="a.b"}, {name="axb"}, {name="c[a]"}, {name="dev-ops"}, {name="dev"} }
     equal(names(Matcher.rank(items, "a.b")), "a.b")
     equal(names(Matcher.rank(items, "a%b")), "")
     equal(names(Matcher.rank(items, "c[a]")), "c[a]")
     equal(names(Matcher.rank(items, ".")), "a.b")
     local kind, _, agent = Matcher.resolve(items, "dev")
     equal(kind, "select"); equal(agent.name, "dev")
+    local k, _, alpha = Matcher.resolve({ {name="alpha-dev"} }, "ALPHA")
+    equal(k, "select"); equal(alpha.name, "alpha-dev")
 end)
 
 test("picker rank order and initial query", function()
@@ -921,7 +925,7 @@ test("completion.marks describe Enter outcome", function()
     local items = items_of("zdefault", "developer", "devops", "design", "devtool")
     local m = Completion.marks(items, "d", 10, 200, ui)
     equal(#m, 1); equal(m[1].virt_text_pos, "eol"); equal(m[1].start, 10)
-    equal(m[1].virt_text[1][1], "zdefault · developer · devops · +2 · Enter")
+    equal(m[1].virt_text[1][1], "developer · devops · design · +2 · Enter")
     m = Completion.marks(items_of("default", "developer"), "dev", 10, 40, ui)
     equal(m[1].virt_text_pos, "inline"); equal(m[1].virt_text[1][1], "eloper")
     m = Completion.marks(items_of("default", "developer"), "DEV", 10, 40, ui)
