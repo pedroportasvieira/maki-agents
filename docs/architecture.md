@@ -15,8 +15,10 @@ storage.
 | model_picker | Configure a selected agent from Maki's available models without switching sessions |
 | state | Store and read one immutable persona snapshot per session |
 | session | Open a fresh native session, snapshot persona before interaction |
+| matcher | Rank catalogue names by literal case-insensitive substring (exact, prefix, substring) |
 | picker | Size, filter and navigate a compact local list using Maki UI |
-| maki_agents | Register commands, prompt hint and focus event |
+| completion | Parse `/agent <query>` drafts and draw dimmed input marks; cached catalogue discovery per mode entry |
+| maki_agents | Register commands, prompt hint, focus and input events |
 
 Definitions are ordinary text parsed with the native YAML decoder.
 Local preferences use the native JSON decoder and JSON Schema validator,
@@ -27,10 +29,12 @@ not a replacement for the host system prompt. It preserves native prompt
 construction and tool instructions. Each session has a title and status
 indicator. Maki's normal session resume is the intended resume path.
 
-The plugin requests read/write filesystem and session creation permissions
-only. Filesystem writes are restricted by implementation to its session data
-and global model preferences; this is not a sandbox claim. The plugin does not change permissions or
-register tools. Project definitions can contain arbitrary instructions; they
+The plugin requests read/write filesystem, session creation and session read
+permissions. Session read is used only to read the chat input draft for inline
+`/agent` suggestions; drafts are not stored, sent or logged. Filesystem writes
+are restricted by implementation to its session data and global model
+preferences; this is not a sandbox claim. The plugin does not change
+permissions or register tools. Project definitions can contain arbitrary instructions; they
 are activated only by selection, not automatically on entry.
 
 ## Portability
@@ -75,6 +79,14 @@ does not claim to enforce a model allowlist. Missing state denotes a normal sess
 snapshots produce an error hint. A removed snapshot cannot be distinguished
 from a normal session without additional native metadata. That limitation,
 and activation timing, require live validation.
+
+Completion decorates the chat input only while the draft starts with
+`/agent ` and the cursor is at the end. Catalogue names are discovered once when
+the input enters the mode and cached until it leaves; keystrokes only filter the
+cached list. `input_decorate` race failures (`nil, err`) are ignored at debug
+level and callback errors are logged once; typing is never interrupted. Revoking
+`session_read` removes `data.text` from `InputChanged`, so suggestions silently
+disable while picker and partial selection keep working.
 
 ## Non-goals
 

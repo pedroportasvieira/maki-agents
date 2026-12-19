@@ -7,7 +7,8 @@ fs_read = true
 fs_write = true
 session_write = true
 session_settings = false
-session_read = false
+# Only for inline /agent draft suggestions; drafts never stored or sent.
+session_read = true
 agent = false
 input = false
 net = false

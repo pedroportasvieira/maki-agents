@@ -29,6 +29,9 @@ switch roles by opening a new chat without repurposing the existing one.
 ## Features
 
 - **Agent picker** — type `/agent`, search your catalogue, and open a fresh chat.
+- **Partial selection and inline suggestions** — type `/agent rev` and press
+  Enter to open a unique match, or see dimmed candidate suggestions in the chat
+  input while typing. Ambiguous queries open the picker pre-filtered and ranked.
 - **Per-agent model and reasoning** — choose available models in the picker;
   preferences are saved locally, separately from your personas.
 - **Portable definitions** — use ordinary Markdown, optional YAML frontmatter,
@@ -74,8 +77,12 @@ maki.pack.add({
 ~~~
 
 Restart Maki and review the package installation and permission prompts.
-The plugin requests filesystem read/write and session creation permissions.
-It does not request shell execution, network access or agent delegation.
+The plugin requests filesystem read/write, session creation and session read
+permissions. Session read is used only to read the chat input draft while it
+starts with `/agent ` to draw inline suggestions; drafts are not stored or sent.
+It does not request shell execution, network access, agent delegation or input
+editing. If `session_read` is revoked, only inline suggestions are disabled;
+the picker and partial `/agent` selection keep working.
 
 No custom loader or agent directory configuration is required.
 
@@ -130,12 +137,15 @@ Open Maki in your project and run:
 ~~~
 
 Search for product-manager, press Enter, wait for the activation notification,
-and start chatting. Look for `agent:product-manager` in the session status bar.
+and start chatting. You can also type `/agent prod` and watch the dimmed inline
+suggestion describe what Enter will do. Search in the picker is ranked: exact
+matches first, then name prefixes, then substrings (case-insensitive). Look for `agent:product-manager` in the session status bar.
 
 | Command | Action |
 | --- | --- |
 | `/agent` | Open the agent picker |
 | `/agent product-manager` | Open a new session directly with product-manager |
+| `/agent rev` | Open a unique partial match directly; ambiguous queries open a pre-filtered ranked picker |
 | `/agent default` | Open a normal Maki session |
 
 | Key | Action |

@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: MIT
+local Matcher = require("maki_agents.matcher")
 local ModelPicker = require("maki_agents.model_picker")
 local Paths = require("maki_agents.paths")
 local M = {}
@@ -7,23 +8,20 @@ local MAX_QUERY = 64
 local MAX_WIDTH = 82
 local MAX_HEIGHT = 18
 
-local function default_agent()
+function M.default_agent()
     return { name = "default", description = "Standard Maki conversation", scope = "built-in" }
 end
 
 function M.filter(items, query)
-    local matches = {}
-    local needle = query:lower()
-    for _, item in ipairs(items) do
-        if item.name:lower():find(needle, 1, true) then
-            matches[#matches + 1] = item
-        end
-    end
-    return matches
+    return Matcher.rank(items, query)
 end
 
 local function append_query(query, text)
     return (query .. text:gsub("[^a-zA-Z0-9%-]", "")):sub(1, MAX_QUERY)
+end
+
+local function sanitize_query(query)
+    return append_query("", query or "")
 end
 
 local function styled(text, style)
@@ -84,10 +82,10 @@ local function empty_content(ui, width, locations, errors, home)
 end
 
 -- Local UI only. Never submits a message or registers an LLM tool.
-function M.open(host, agents, errors, locations, on_select, on_configure)
+function M.open(host, agents, errors, locations, on_select, on_configure, opts)
     local ui = host.ui
     local home = host.uv.os_homedir()
-    local items = { default_agent() }
+    local items = { M.default_agent() }
     for _, agent in ipairs(agents) do items[#items + 1] = agent end
     local empty_catalog = #agents == 0
     local terminal = ui.terminal_size()
@@ -116,8 +114,8 @@ function M.open(host, agents, errors, locations, on_select, on_configure)
         return
     end
 
-    local query, index, first = "", 1, 1
-    local matches = items
+    local query, index, first = sanitize_query(opts and opts.query), 1, 1
+    local matches = M.filter(items, query)
     local width, height = win.width, win.height
     local info_first, info_max = 1, 1
     local editor, notice

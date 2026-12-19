@@ -58,7 +58,21 @@ enabled; record the Maki version and exact package revision.
    invalid-preferences error without starting a custom session or replacing
    the file; `/agent default` must still work. Restore the valid file, then
    verify `{}` and `{"smoke-researcher":{}}` are valid mappings.
-9. Restore the original preference file if backed up, or remove only the
+9. Partial selection: create a second temporary definition or use the existing
+   `smoke-researcher` and a name that shares its prefix, then run `/agent
+   smoke-r`. A unique partial opens that agent directly; `/agent smoke` opens the
+   pre-filtered picker with ranked matches and creates no session; `/agent zzz`
+   flashes Unknown. With invalid preferences as in step 8, `/agent smoke-r`
+   reports the preferences error while `/agent default` still works.
+10. Inline suggestions: type `/agent ` in a blank draft and confirm dimmed
+    candidate names appear at end of line and change as you type; for a unique
+    prefix confirm inline ghost suffix; for a substring-only unique match confirm
+    the dimmed `→ name` hint. Confirm typing ordinary text never shows marks and
+    that native `/` command completion still works. Type `/agent foo` then more
+    arguments and press Enter; multi-tab changes keep independent state. Revoke
+    `session_read` and confirm only suggestions disappear. With many agents,
+    confirm typing remains responsive and no filesystem scan runs per key.
+11. Restore the original preference file if backed up, or remove only the
    temporary preference file created for this test. Delete the temporary
    test definition. Do not remove unrelated configuration or session data.
 

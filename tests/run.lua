@@ -139,7 +139,7 @@ test("unreadable existing snapshot is not treated as normal", function()
 end)
 
 local Picker = require("maki_agents.picker")
-local function picker_host(keys, terminal)
+local function picker_host(keys, terminal, on_open)
     local closed, rows, options = false, {}, nil
     local i = 0
     local win = {
@@ -160,6 +160,7 @@ local function picker_host(keys, terminal)
             buf = function() return { set_lines = function(_, lines) rows = lines end } end,
             open_win = function(_, opts)
                 options = opts
+                if on_open then on_open(opts) end
                 -- Simulate actual content dimensions, excluding the two border cells.
                 win.width, win.height = math.max(1, opts.width - 2), math.max(1, opts.height - 2)
                 return win
@@ -371,6 +372,7 @@ test("registered command discovers, activates and resumes a custom agent", funct
     h.fs.normalize = function(path) return path end
     h.yaml = {decode=decode}
     h.log.info = function() end
+    h.async = { spawn = function(fn) fn() end }
     h.api = {
         register_command=function(spec) commands[spec.name]=spec end,
         register_prompt_hint=function(spec) hint=spec.content end,
@@ -625,6 +627,9 @@ test("preferences apply to native session creation and not existing sessions", f
         command({fargs={"reviewer"}})
         equal(#sessions,2)
         assert(flashes[#flashes]:find("Invalid agent model preferences",1,true))
+        command({fargs={"revi"}})
+        equal(#sessions,2)
+        assert(flashes[#flashes]:find("Invalid agent model preferences",1,true))
         command({fargs={"default"}})
         equal(#sessions,3); equal(sessions[3].model,nil)
     end)
@@ -781,6 +786,236 @@ test("invalid serialized JSON never replaces valid preferences", function()
     end,function() return "[]" end)
     equal(Preferences.update(h,"reviewer",{model="provider/model"}),nil)
     equal(files[path],"{}")
+end)
+
+local Matcher = require("maki_agents.matcher")
+local Completion = require("maki_agents.completion")
+local function names(list)
+    local out = {}
+    for i, item in ipairs(list) do out[i] = item.name end
+    return table.concat(out, ",")
+end
+local function items_of(...)
+    local out = {}
+    for i, name in ipairs({...}) do out[i] = { name = name } end
+    return out
+end
+
+test("matcher ranks prefix over substring, case-insensitive and stable", function()
+    local items = { {name="default"}, {name="devops"}, {name="developer"}, {name="alpha-dev"} }
+    equal(names(Matcher.rank(items, "")), "default,devops,developer,alpha-dev")
+    equal(names(Matcher.rank(items, "DEV")), "devops,developer,alpha-dev")
+    equal(names(Matcher.rank(items, "op")), "devops,developer")
+    local kind, matches, agent = Matcher.resolve(items, "DEV")
+    equal(kind, "picker"); equal(#matches, 3); equal(agent, nil)
+    equal(select(1, Matcher.resolve(items, "op")), "picker")
+    equal(select(1, Matcher.resolve(items, "devops")), "select")
+    equal(select(1, Matcher.resolve(items, "ALPHA")), "select")
+    equal(select(1, Matcher.resolve(items, "zzz")), "none")
+    equal(select(1, Matcher.resolve(items, "")), "picker")
+end)
+
+test("matcher treats pattern characters literally and prefers exact", function()
+    local items = { {name="a.b"}, {name="axb"}, {name="c[a]"}, {name="dev"}, {name="dev-ops"} }
+    equal(names(Matcher.rank(items, "a.b")), "a.b")
+    equal(names(Matcher.rank(items, "a%b")), "")
+    equal(names(Matcher.rank(items, "c[a]")), "c[a]")
+    equal(names(Matcher.rank(items, ".")), "a.b")
+    local kind, _, agent = Matcher.resolve(items, "dev")
+    equal(kind, "select"); equal(agent.name, "dev")
+end)
+
+test("picker rank order and initial query", function()
+    local host, info = picker_host({ "<CR>" })
+    local sel
+    Picker.open(host, { {name="sub-x",scope="user",description="Sub"}, {name="xray",scope="user",description="Ray"} }, {}, {}, function(a) sel = a.name end, nil, { query = "x" })
+    equal(sel, "xray")
+    local _, rows = info()
+    assert(rendered(rows):find("Search: x_", 1, true))
+end)
+test("picker sanitises and caps initial query", function()
+    local host, info = picker_host({ "<Esc>" })
+    Picker.open(host, { {name="reviewer",scope="user"} }, {}, {}, function() end, nil, { query = string.rep("a b", 50) })
+    local _, rows = info()
+    local text = rendered(rows)
+    assert(text:find("Search: " .. string.rep("ab", 32) .. "_", 1, true))
+end)
+
+test("command resolves unique partial, ambiguous opens picker, unknown flashes", function()
+    local h, files, directories, sessions = fake()
+    local commands, autocmds, flashes, opens, lines = {}, {}, {}, {}, {}
+    h.env = {config_dir=function() return "/config" end}
+    h.uv = {cwd=function() return "/product" end, os_homedir=function() return "/home/test" end}
+    h.fs.root = function() return "/product" end
+    h.fs.normalize = function(path) return path end
+    h.yaml = {decode=function() return {name="reviewer"} end}
+    h.log.info = function() end
+    h.log.debug = function() end
+    h.log.warn = function() end
+    h.log.error = function() end
+    h.async = { spawn = function(fn) fn() end }
+    h.api = {
+        register_command=function(spec) commands[spec.name]=spec end,
+        register_prompt_hint=function() end,
+        create_autocmd=function(ev, spec) autocmds[ev] = spec.callback; return ev end,
+    }
+    h.ui = {
+        status_segment=function() end,
+        input_decorate=function() return { version = 1 } end,
+        display_width=function(t) return #t end,
+        truncate_text=function(text, w) return {head=text:sub(1,w), tail=text:sub(w+1)} end,
+        terminal_size=function() return {cols=160, rows=50} end,
+        flash=function(msg) flashes[#flashes+1]=msg end,
+        buf=function() return {set_lines=function(_, l) lines = l end} end,
+        open_win=function(_, opts) opens[#opens+1]=opts
+            return { recv=function() return nil end, close=function() end, width=80, height=10 } end,
+    }
+    directories["/home/test/.agents/agents"] = {{"reviewer.md","file"},{"researcher.md","file"},{"solo.md","file"}}
+    files["/home/test/.agents/agents/reviewer.md"] = "R"
+    files["/home/test/.agents/agents/researcher.md"] = "S"
+    files["/home/test/.agents/agents/solo.md"] = "X"
+    _G.maki = h
+    local ok, err = pcall(function()
+        package.loaded["maki_agents"] = nil
+        require("maki_agents").setup()
+        commands["/agent"].handler({fargs={"revi"}})
+        equal(#sessions, 1); equal(sessions[1].title, "Agent: reviewer")
+        commands["/agent"].handler({fargs={"sol"}})
+        equal(#sessions, 2); equal(sessions[2].title, "Agent: solo")
+        commands["/agent"].handler({fargs={"re"}})
+        equal(#sessions, 2); equal(#opens, 1); equal(opens[1].title, "Agents")
+        local text = {}
+        for _, row in ipairs(lines) do for _, span in ipairs(row) do text[#text+1] = span[1] end end
+        text = table.concat(text, "\n")
+        assert(text:find("Search: re_", 1, true))
+        assert(text:find("researcher", 1, true) and text:find("reviewer", 1, true))
+        assert(text:find("researcher", 1, true) < text:find("reviewer", 1, true))
+        commands["/agent"].handler({fargs={"zzz"}})
+        equal(#sessions, 2); assert(flashes[#flashes]:find("Unknown", 1, true))
+        commands["/agent"].handler({fargs={"a","b"}})
+        assert(flashes[#flashes]:find("Usage", 1, true))
+        assert(autocmds["InputChanged"] and autocmds["ModeChanged"])
+    end)
+    _G.maki = nil
+    package.loaded["maki_agents"] = nil
+    assert(ok, err)
+end)
+
+test("completion.parse recognises /agent query", function()
+    equal(Completion.parse("/agent", 6), nil)
+    equal(Completion.parse("/agent ", 7), "")
+    equal(Completion.parse("/agent dev", 10), "dev")
+    equal(Completion.parse("/agent dev x", 12), nil)
+    equal(Completion.parse("/agent  dev"), "dev")
+    equal(Completion.parse("/agent dev.", 11), "dev.")
+    equal(Completion.parse("/agentx", 7), nil)
+    equal(Completion.parse(" /agent d", 9), "d")
+    equal(Completion.parse("hello\n/agent d", 14), nil)
+    equal(Completion.parse("/agent dev", 7), nil)
+    equal(Completion.parse("x/agent d", 9), nil)
+    equal(Completion.parse("/agent de-1", 11), "de-1")
+end)
+
+test("completion.marks describe Enter outcome", function()
+    local ui = { truncate_text = function(text, w) return {head=text:sub(1,w), tail=text:sub(w+1)} end, display_width = function(t) return #t end }
+    local items = items_of("zdefault", "developer", "devops", "design", "devtool")
+    local m = Completion.marks(items, "d", 10, 200, ui)
+    equal(#m, 1); equal(m[1].virt_text_pos, "eol"); equal(m[1].start, 10)
+    equal(m[1].virt_text[1][1], "zdefault · developer · devops · +2 · Enter")
+    m = Completion.marks(items_of("default", "developer"), "dev", 10, 40, ui)
+    equal(m[1].virt_text_pos, "inline"); equal(m[1].virt_text[1][1], "eloper")
+    m = Completion.marks(items_of("default", "developer"), "DEV", 10, 40, ui)
+    equal(m[1].virt_text_pos, "inline"); equal(m[1].virt_text[1][1], "eloper")
+    m = Completion.marks(items, "loper", 10, 40, ui)
+    equal(m[1].virt_text_pos, "eol"); equal(m[1].virt_text[1][1], "→ developer")
+    m = Completion.marks(items, "developer", 10, 40, ui)
+    equal(#m, 0)
+    m = Completion.marks(items, "", 10, 200, ui)
+    equal(m[1].virt_text_pos, "eol")
+    equal(m[1].virt_text[1][1], "zdefault · developer · devops · +2 · Enter")
+    assert(m[1].virt_text[1][1]:find("+2 · Enter", 1, true))
+    m = Completion.marks(items, "zzz", 10, 40, ui)
+    equal(m[1].virt_text[1][1], "no matching agent")
+    m = Completion.marks(items, "dev", 10, 12, ui)
+    assert(#m[1].virt_text[1][1] <= 12)
+    for _, mark in ipairs(Completion.marks(items, "d", 10, 40, ui)) do
+        assert(not mark.virt_text[1][1]:find("[\n\r%c]"))
+    end
+end)
+
+local function completion_host()
+    local handlers, calls, fs_calls, log = {}, {}, 0, {}
+    local mode = "n"
+    local h = {
+        fn = { mode = function() return mode end },
+        ui = {
+            input_decorate = function() error("not set") end,
+            display_width = function(t) return #t end,
+            truncate_text = function(text, w) return {head=text:sub(1,w), tail=text:sub(w+1)} end,
+        },
+        api = { create_autocmd = function(ev, spec) handlers[ev] = spec.callback end },
+        log = {};
+    }
+    h.log.debug = function(m) log[#log+1] = m end
+    h.log.info = function(m) log[#log+1] = m end
+    h.log_msgs = log
+    h.log.warn = function(m) log[#log+1] = m end
+    h.log.error = function(m) log[#log+1] = m end
+    return h, handlers, calls, function() fs_calls = fs_calls + 1 end, function() return fs_calls end, function(m) mode = m end
+end
+
+test("completion.attach decorates per query and caches discovery", function()
+    local h, handlers, calls, discovered, count, set_mode = completion_host()
+    h.ui.input_decorate = function(opts) calls[#calls+1] = opts; return { version = opts.version } end
+    Completion.attach(h, function() discovered(); return {"default","developer","devops"} end, 40)
+    local function ev(text, cursor, version, sid)
+        handlers.InputChanged({data={text=text, cursor=cursor or #text, version=version, session_id=sid}})
+    end
+    set_mode("i")
+    handlers.ModeChanged({data={old_mode="n", new_mode="i"}})
+    ev("hello", 5, 1, "s1")            -- plain text: no discovery, no decorate
+    equal(#calls, 0); equal(count(), 0)
+    ev("/agent ", 7, 2, "s1")
+    equal(count(), 1); equal(#calls, 1)
+    equal(calls[1].ns, "agent-completion"); equal(calls[1].version, 2); equal(calls[1].session_id, "s1")
+    ev("/agent de", 9, 3, "s1")
+    ev("/agent dev", 10, 4, "s1")
+    ev("/agent deve", 11, 5, "s1")
+    equal(count(), 1)
+    equal(calls[2].marks[1].virt_text_pos, "eol")
+    equal(calls[4].marks[1].virt_text_pos, "inline")
+    equal(calls[4].marks[1].virt_text[1][1], "loper")
+    equal(calls[4].marks[1].start, 11)
+    ev("hello", 5, 6, "s1")
+    equal(#calls[#calls].marks, 0)
+    equal(#calls, 5)
+    ev("/agent deve", 11, 7, "s1")
+    set_mode("n")
+    handlers.ModeChanged({data={old_mode="i", new_mode="n"}})
+    equal(#calls[#calls].marks, 0)
+    equal(calls[#calls].version, 7)
+    local n = #calls
+    handlers.ModeChanged({data={old_mode="i", new_mode="n"}})
+    equal(#calls, n)
+    -- different session independent discovery
+    set_mode("i")
+    handlers.ModeChanged({data={old_mode="n", new_mode="i"}})
+    ev("/agent de", 9, 1, "s2")
+    equal(count(), 2)
+end)
+
+test("completion.attach handles nil text, decorate errors and throws", function()
+    local h, handlers, calls = completion_host()
+    h.ui.input_decorate = function(opts) calls[#calls+1] = opts; return nil, "stale version" end
+    Completion.attach(h, function() return {"developer"} end, 40)
+    handlers.InputChanged({data={cursor=0, version=1, session_id="s"}})
+    equal(#calls, 0)
+    equal(#h.log_msgs, 1)
+    handlers.InputChanged({data={text="/agent d", cursor=8, version=1, session_id="s"}})
+    equal(#calls, 1)
+    h.ui.input_decorate = function() error("boom") end
+    handlers.InputChanged({data={text="/agent d", cursor=8, version=2, session_id="s"}})
+    handlers.ModeChanged({data={old_mode="i", new_mode="n"}})
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))
