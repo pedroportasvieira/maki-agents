@@ -1,5 +1,7 @@
 -- SPDX-License-Identifier: MIT
 local Catalog = require("maki_agents.catalog")
+local Completion = require("maki_agents.completion")
+local Matcher = require("maki_agents.matcher")
 local Session = require("maki_agents.session")
 local State = require("maki_agents.state")
 local Picker = require("maki_agents.picker")
@@ -61,28 +63,36 @@ function M.setup(opts)
         maki.ui.flash("New session: " .. agent.name)
     end
 
+    local function open_picker(ordered, errors, locations, query)
+        Picker.open(maki, ordered, errors, locations, select_agent, function(agent, profile)
+            local profiles, err = Preferences.update(maki, agent.name, profile)
+            if not profiles then return nil, err end
+            Preferences.apply(ordered, profiles)
+            return true
+        end, { query = query })
+    end
+
     local function choose(name)
-        if name == "default" then select_agent({ name = "default" }); return end
-        local by_name, ordered, errors, locations, preference_err = catalog()
+        if name:lower() == "default" then select_agent({ name = "default" }); return end
+        local _, ordered, errors, locations, preference_err = catalog()
         if preference_err then
             maki.ui.flash("Invalid agent model preferences: " .. preference_err)
             return
         end
         if name == "" then
-            Picker.open(maki, ordered, errors, locations, select_agent, function(agent, profile)
-                local profiles, err = Preferences.update(maki, agent.name, profile)
-                if not profiles then return nil, err end
-                Preferences.apply(ordered, profiles)
-                return true
-            end)
+            open_picker(ordered, errors, locations)
             return
         end
-        local agent = by_name[name]
-        if not agent then
+        local items = { Picker.default_agent() }
+        for _, agent in ipairs(ordered) do items[#items + 1] = agent end
+        local kind, _, agent = Matcher.resolve(items, name)
+        if kind == "select" then
+            select_agent(agent)
+        elseif kind == "picker" then
+            open_picker(ordered, errors, locations, name)
+        else
             maki.ui.flash("Unknown or invalid agent: " .. name .. " (use /agent; see log)")
-            return
         end
-        select_agent(agent)
     end
 
     maki.api.register_prompt_hint({
@@ -98,6 +108,13 @@ function M.setup(opts)
             choose(command.fargs[1] or "")
         end,
     })
+    Completion.attach(maki, function()
+        -- Quiet discovery: suggestions do not log or report root status.
+        local _, ordered = Catalog.discover(maki.fs, maki.yaml.decode, Paths.roots(maki, opts))
+        local names = { Picker.default_agent().name }
+        for _, agent in ipairs(ordered) do names[#names + 1] = agent.name end
+        return names
+    end)
     maki.api.create_autocmd("SessionFocusChanged", {
         callback = function(event) update_status(event.data.session_id) end,
     })

@@ -29,6 +29,11 @@ switch roles by opening a new chat without repurposing the existing one.
 ## Features
 
 - **Agent picker** — type `/agent`, search your catalogue, and open a fresh chat.
+- **Partial selection and inline suggestions** — type `/agent rev` and press
+  Enter to open a unique match, or see dimmed candidate suggestions in the chat
+  input while typing. Press → to complete a single suggestion (the ghost text
+  hints `→ to autocomplete`).
+  Ambiguous queries open the picker pre-filtered and ranked.
 - **Per-agent model and reasoning** — choose available models in the picker;
   preferences are saved locally, separately from your personas.
 - **Portable definitions** — use ordinary Markdown, optional YAML frontmatter,
@@ -46,9 +51,11 @@ The animated banner shows the workflow in motion. Explore the real interface in 
 | Screenshot | What it shows |
 | --- | --- |
 | <img src="docs/assets/agent-picker.webp" alt="Maki agent picker showing the default session and five custom agents" width="540"> | **1. Discover your agents**<br>Run `/agent` to browse the available personas. Type to filter the catalogue, use the arrow keys to navigate, and press Enter to open a new session. |
-| <img src="docs/assets/model-picker.webp" alt="Developer agent configuration showing model search results for opus-5" width="540"> | **2. Choose a model**<br>Highlight a custom agent and press Tab. Search Maki's available models and choose the model for that specialist. This example configures the `developer` agent. |
-| <img src="docs/assets/thinking-picker.webp" alt="Developer agent thinking configuration with high highlighted" width="540"> | **3. Configure reasoning**<br>Choose the requested thinking level when applicable. Here, `high` is highlighted for the developer agent. Maki resolves the supported levels for the selected model. |
-| <img src="docs/assets/active-agent.webp" alt="Product manager conversation with agent:product-manager visible in the Maki status bar" width="540"> | **4. Start a focused conversation**<br>Open a fresh session with your chosen persona. The `product-manager` agent responds in its own role, and the status bar identifies the active agent. |
+| <img src="docs/assets/agent-suggestions.webp" alt="Maki chat input with /agent typed and dimmed suggestions default, architect, code-reviewer and +4" width="540"> | **2. See suggestions as you type**<br>Type `/agent ` in the chat input to see dimmed candidate names; `+4` counts the remaining matches. Keep typing to narrow them, or press Enter to open the picker. |
+| <img src="docs/assets/agent-autocomplete.webp" alt="Maki chat input with /agent dev completed by dimmed ghost text to developer, followed by the hint → to autocomplete" width="540"> | **3. Autocomplete a single match**<br>When only one agent matches, its name appears as ghost text with a `→ to autocomplete` hint. Press → to complete it, then Enter to open the session. |
+| <img src="docs/assets/model-picker.webp" alt="Developer agent configuration showing model search results for opus-5" width="540"> | **4. Choose a model**<br>Highlight a custom agent and press Tab. Search Maki's available models and choose the model for that specialist. This example configures the `developer` agent. |
+| <img src="docs/assets/thinking-picker.webp" alt="Developer agent thinking configuration with high highlighted" width="540"> | **5. Configure reasoning**<br>Choose the requested thinking level when applicable. Here, `high` is highlighted for the developer agent. Maki resolves the supported levels for the selected model. |
+| <img src="docs/assets/active-agent.webp" alt="Product manager conversation with agent:product-manager visible in the Maki status bar" width="540"> | **6. Start a focused conversation**<br>Open a fresh session with your chosen persona. The `product-manager` agent responds in its own role, and the status bar identifies the active agent. |
 
 *Real Maki screenshots. Models, usage statistics and appearance depend on your local environment. Paths inside your home directory are displayed using `~` by the plugin.*
 
@@ -74,8 +81,16 @@ maki.pack.add({
 ~~~
 
 Restart Maki and review the package installation and permission prompts.
-The plugin requests filesystem read/write and session creation permissions.
-It does not request shell execution, network access or agent delegation.
+The plugin requests filesystem read/write, session creation, session read,
+input and agent permissions. Session read is used only to read the chat input
+draft while it starts with `/agent ` to draw inline suggestions; drafts are not
+stored or sent. Input and agent are required by Maki to edit the chat input;
+they are used only when → accepts a single `/agent` suggestion. The
+plugin never submits input or calls a model. It does not request shell
+execution or network access. If `session_read` is revoked, inline suggestions
+and → completion are disabled; if `input` or `agent` is revoked, only
+→ completion is disabled. The picker and partial `/agent` selection keep
+working.
 
 No custom loader or agent directory configuration is required.
 
@@ -130,12 +145,15 @@ Open Maki in your project and run:
 ~~~
 
 Search for product-manager, press Enter, wait for the activation notification,
-and start chatting. Look for `agent:product-manager` in the session status bar.
+and start chatting. You can also type `/agent prod` and watch the dimmed inline
+suggestion describe what Enter will do. Search in the picker is ranked: exact
+matches first, then name prefixes, then substrings (case-insensitive). Look for `agent:product-manager` in the session status bar.
 
 | Command | Action |
 | --- | --- |
 | `/agent` | Open the agent picker |
 | `/agent product-manager` | Open a new session directly with product-manager |
+| `/agent rev` | Open a unique partial match directly; ambiguous queries open a pre-filtered ranked picker |
 | `/agent default` | Open a normal Maki session |
 
 | Key | Action |
