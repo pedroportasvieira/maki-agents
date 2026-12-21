@@ -91,7 +91,9 @@ level and callback errors are logged once; typing is never interrupted. Revoking
 `session_read` removes `data.text` from `InputChanged`, so suggestions silently
 disable while picker and partial selection keep working.
 
-Right is bound in insert mode. It acts only when the draft is
+Right is bound in insert mode. A single suggestion appends a dimmed
+`· → to autocomplete` hint when it fits the suggestion width; lists and empty
+results never show it, because Right does nothing there. It acts only when the draft is
 `/agent <query>` with the cursor at the end and the query resolves to exactly
 one agent that differs from the typed text (the same case Enter would select).
 The edit is `strict` against the key's input version. In every other case, or

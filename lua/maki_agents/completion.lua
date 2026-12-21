@@ -8,6 +8,7 @@ local MAX_NAMES = 3
 local NONE_TEXT = "no matching agent"
 local ENTER_HINT = " · Enter"
 local MORE_MARK = "+%d"
+local ACCEPT_HINT = " · → to autocomplete"
 -- Tab cannot be used: the native "/" command palette takes it first.
 local ACCEPT_KEY = "<Right>"
 
@@ -26,11 +27,17 @@ local function span_mark(start, spans, position)
     return { start = start, virt_text = { spans }, virt_text_pos = position }
 end
 
--- Marks describing what Enter on the current query will do.
+-- Marks describing what Enter on the current query will do. A single
+-- suggestion also hints the accept key when the hint fits max_width.
 function M.marks(matches, query, cursor, max_width, ui)
     max_width = max_width or MAX_WIDTH
     local function fit(text)
         return ui and ui.truncate_text(text, max_width).head or text:sub(1, max_width)
+    end
+    local function hinted(text)
+        local full = text .. ACCEPT_HINT
+        local width = ui and ui.display_width and ui.display_width(full) or #full
+        return width <= max_width and full or text
     end
     if query == nil then return {} end
     local kind, ranked, agent = Matcher.resolve(matches, query)
@@ -44,9 +51,9 @@ function M.marks(matches, query, cursor, max_width, ui)
         if agent.name:lower():sub(1, #query) == query:lower() then
             local suffix = agent.name:sub(#query + 1)
             if suffix == "" then return {} end
-            return { span_mark(cursor, { clean(suffix), "dim" }, "inline") }
+            return { span_mark(cursor, { hinted(clean(suffix)), "dim" }, "inline") }
         end
-        return { span_mark(cursor, { clean(fit("→ " .. agent.name)), "dim" }, "eol") }
+        return { span_mark(cursor, { clean(fit(hinted("→ " .. agent.name))), "dim" }, "eol") }
     end
     if kind == "none" then
         return { span_mark(cursor, { NONE_TEXT, "dim" }, "eol") }

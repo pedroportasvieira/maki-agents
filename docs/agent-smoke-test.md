@@ -66,8 +66,10 @@ enabled; record the Maki version and exact package revision.
    reports the preferences error while `/agent default` still works.
 10. Inline suggestions: type `/agent ` in a blank draft and confirm dimmed
     candidate names appear at end of line and change as you type; for a unique
-    prefix confirm inline ghost suffix; for a substring-only unique match confirm
-    the dimmed `→ name` hint. With a single suggestion press Right: the query
+    prefix confirm inline ghost suffix followed by `· → to autocomplete`; for a
+    substring-only unique match confirm the dimmed `→ name · → to autocomplete`
+    hint (the key hint is omitted when it does not fit). Lists of several
+    candidates show no key hint. With a single suggestion press Right: the query
     becomes the full agent name and the marks disappear; Enter then opens it.
     With several or no suggestions, Right behaves natively. Confirm typing ordinary text never shows marks and
     that native `/` command completion still works. Type `/agent foo` then more

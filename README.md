@@ -31,7 +31,8 @@ switch roles by opening a new chat without repurposing the existing one.
 - **Agent picker** — type `/agent`, search your catalogue, and open a fresh chat.
 - **Partial selection and inline suggestions** — type `/agent rev` and press
   Enter to open a unique match, or see dimmed candidate suggestions in the chat
-  input while typing. Press → to complete a single suggestion.
+  input while typing. Press → to complete a single suggestion (the ghost text
+  hints `→ to autocomplete`).
   Ambiguous queries open the picker pre-filtered and ranked.
 - **Per-agent model and reasoning** — choose available models in the picker;
   preferences are saved locally, separately from your personas.
