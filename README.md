@@ -386,7 +386,6 @@ and [validation.md](docs/validation.md) for coverage and live test instructions.
 | [Contributing](CONTRIBUTING.md) | Contributor and branch rules |
 | [Releases](docs/releases.md) | Versioning, updates and publishing |
 | [Example agent](examples/agents/product-manager.md) | A reusable Markdown persona |
-| [Visual assets](docs/assets/README.md) | Preview provenance and screenshot guidelines |
 
 ## License
 
