@@ -9,8 +9,10 @@ session_write = true
 session_settings = false
 # Only for inline /agent draft suggestions; drafts never stored or sent.
 session_read = true
-agent = false
-input = false
+# Tab/Right accept an /agent suggestion via input_edit, which Maki gates on
+# input + agent + session_write + session_read. No model calls are made.
+agent = true
+input = true
 net = false
 run = false
 env = false

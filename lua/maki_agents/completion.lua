@@ -8,6 +8,7 @@ local MAX_NAMES = 3
 local NONE_TEXT = "no matching agent"
 local ENTER_HINT = " · Enter"
 local MORE_MARK = "+%d"
+local ACCEPT_KEYS = { "<Tab>", "<Right>" }
 
 -- Query after "/agent " while cursor at end of single-line input.
 function M.parse(text, cursor)
@@ -55,9 +56,17 @@ function M.marks(matches, query, cursor, max_width, ui)
     return { span_mark(cursor, { clean(fit(table.concat(shown, " · ") .. ENTER_HINT)), "dim" }, "eol") }
 end
 
+-- Edit replacing the query with the single suggested agent, or nil when the
+-- query is empty, ambiguous, unknown or already the agent's exact name.
+function M.accept(matches, query, cursor)
+    if query == nil or query == "" then return nil end
+    local kind, _, agent = Matcher.resolve(matches, query)
+    if kind ~= "select" or agent.name == query then return nil end
+    return { start = cursor - #query, stop = cursor, text = agent.name }
+end
 
--- Registers InputChanged/ModeChanged; candidates_fn returns agent names
--- (ordered, default first) once per mode entry per session.
+-- Registers InputChanged/ModeChanged and the accept keys; candidates_fn
+-- returns agent names (ordered, default first) once per mode entry per session.
 function M.attach(host, candidates_fn, max_width)
     local session_id, version, warned
     local placed = {} -- session_id -> version last decorated
@@ -89,6 +98,19 @@ function M.attach(host, candidates_fn, max_width)
         end
     end
 
+    local function items_for(sid)
+        local names = names_by_session[sid]
+        if not names then
+            local ok, result = pcall(candidates_fn)
+            if not ok then host.log.warn("maki-agents: could not discover agents for suggestions: " .. tostring(result)) end
+            names = result or {}
+            names_by_session[sid] = names
+        end
+        local items = {}
+        for i, name in ipairs(names) do items[i] = { name = name } end
+        return items
+    end
+
     local function on_input(event)
         local data = event.data or {}
         if data.session_id ~= session_id then
@@ -109,16 +131,20 @@ function M.attach(host, candidates_fn, max_width)
             if session_id then clear(session_id) end
             return
         end
-        local names = names_by_session[session_id]
-        if not names then
-            local ok, result = pcall(candidates_fn)
-            if not ok then host.log.warn("maki-agents: could not discover agents for suggestions: " .. tostring(result)) end
-            names = result or {}
-            names_by_session[session_id] = names
+        decorate(session_id, version, M.marks(items_for(session_id), query, data.cursor, max_width, host.ui))
+    end
+
+    local function on_accept(event)
+        local input = event.input
+        local query = input and M.parse(input.text, input.cursor)
+        local edit = query and M.accept(items_for(input.session_id), query, input.cursor)
+        if not edit then return event.fallback() end
+        edit.version, edit.session_id, edit.strict = input.version, input.session_id, true
+        local ok, res, err = pcall(host.ui.input_edit, edit)
+        if not ok or not res then
+            host.log.debug("maki-agents: completion accept skipped: " .. tostring(ok and err or res))
+            return event.fallback()
         end
-        local items = {}
-        for i, name in ipairs(names) do items[i] = { name = name } end
-        decorate(session_id, version, M.marks(items, query, data.cursor, max_width, host.ui))
     end
 
     local function guard(fn)
@@ -129,6 +155,9 @@ function M.attach(host, candidates_fn, max_width)
     end
     host.api.create_autocmd("InputChanged", { callback = guard(on_input) })
     host.api.create_autocmd("ModeChanged", { callback = guard(on_mode) })
+    for _, key in ipairs(ACCEPT_KEYS) do
+        host.keymap.set("i", key, guard(on_accept), { desc = "Accept /agent suggestion" })
+    end
 end
 
 return M

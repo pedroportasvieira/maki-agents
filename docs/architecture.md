@@ -17,7 +17,7 @@ storage.
 | session | Open a fresh native session, snapshot persona before interaction |
 | matcher | Rank catalogue names by literal case-insensitive substring (exact, prefix, substring) |
 | picker | Size, filter and navigate a compact local list using Maki UI |
-| completion | Parse `/agent <query>` drafts and draw dimmed input marks; cached catalogue discovery per mode entry |
+| completion | Parse `/agent <query>` drafts, draw dimmed input marks and accept a single suggestion with Tab/Right; cached catalogue discovery per mode entry |
 | maki_agents | Register commands, prompt hint, focus and input events |
 
 Definitions are ordinary text parsed with the native YAML decoder.
@@ -29,9 +29,12 @@ not a replacement for the host system prompt. It preserves native prompt
 construction and tool instructions. Each session has a title and status
 indicator. Maki's normal session resume is the intended resume path.
 
-The plugin requests read/write filesystem, session creation and session read
-permissions. Session read is used only to read the chat input draft for inline
-`/agent` suggestions; drafts are not stored, sent or logged. Filesystem writes
+The plugin requests read/write filesystem, session creation, session read,
+input and agent permissions. Session read is used only to read the chat input
+draft for inline `/agent` suggestions; drafts are not stored, sent or logged.
+Input and agent are required by Maki's `input_edit`, used only when Tab or Right
+accepts a single `/agent` suggestion by replacing the query with the agent name;
+the plugin never submits input or makes model calls. Filesystem writes
 are restricted by implementation to its session data and global model
 preferences; this is not a sandbox claim. The plugin does not change
 permissions or register tools. Project definitions can contain arbitrary instructions; they
@@ -87,6 +90,14 @@ cached list. `input_decorate` race failures (`nil, err`) are ignored at debug
 level and callback errors are logged once; typing is never interrupted. Revoking
 `session_read` removes `data.text` from `InputChanged`, so suggestions silently
 disable while picker and partial selection keep working.
+
+Tab and Right are bound in insert mode. They act only when the draft is
+`/agent <query>` with the cursor at the end and the query resolves to exactly
+one agent that differs from the typed text (the same case Enter would select).
+The edit is `strict` against the key's input version. In every other case, or
+when the edit fails, the key falls back to Maki's native handling (Tab toggles
+plan/build, Right moves the cursor). Binding these keys shadows other plugins'
+global insert-mode bindings for them, per Maki's key resolution.
 
 ## Non-goals
 

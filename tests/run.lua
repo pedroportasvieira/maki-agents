@@ -70,6 +70,7 @@ local function fake()
             delete = function(id) events[#events+1] = "delete:" .. id; return true end,
         },
         log = { warn = function() end, error = function() end },
+        keymap = { set = function() end },
     }
     return host, files, directories, sessions, events
 end
@@ -863,6 +864,8 @@ test("command resolves unique partial, ambiguous opens picker, unknown flashes",
         register_prompt_hint=function() end,
         create_autocmd=function(ev, spec) autocmds[ev] = spec.callback; return ev end,
     }
+    local keys = {}
+    h.keymap = { set=function(mode, lhs) keys[#keys+1] = mode .. lhs end }
     h.ui = {
         status_segment=function() end,
         input_decorate=function() return { version = 1 } end,
@@ -899,6 +902,7 @@ test("command resolves unique partial, ambiguous opens picker, unknown flashes",
         commands["/agent"].handler({fargs={"a","b"}})
         assert(flashes[#flashes]:find("Usage", 1, true))
         assert(autocmds["InputChanged"] and autocmds["ModeChanged"])
+        equal(table.concat(keys, ","), "i<Tab>,i<Right>")
     end)
     _G.maki = nil
     package.loaded["maki_agents"] = nil
@@ -952,6 +956,7 @@ local function completion_host()
     local mode = "n"
     local h = {
         fn = { mode = function() return mode end },
+        keymap = { set = function(m, lhs, rhs) handlers[m .. lhs] = rhs end },
         ui = {
             input_decorate = function() error("not set") end,
             display_width = function(t) return #t end,
@@ -1020,6 +1025,54 @@ test("completion.attach handles nil text, decorate errors and throws", function(
     h.ui.input_decorate = function() error("boom") end
     handlers.InputChanged({data={text="/agent d", cursor=8, version=2, session_id="s"}})
     handlers.ModeChanged({data={old_mode="i", new_mode="n"}})
+end)
+
+test("completion.accept completes only a single differing suggestion", function()
+    local items = items_of("default", "developer", "devops", "alpha-dev")
+    local e = Completion.accept(items, "deve", 11)
+    equal(e.start, 7); equal(e.stop, 11); equal(e.text, "developer")
+    e = Completion.accept(items, "DEVE", 11)
+    equal(e.start, 7); equal(e.text, "developer")
+    e = Completion.accept(items, "alph", 11)
+    equal(e.start, 7); equal(e.text, "alpha-dev")
+    e = Completion.accept(items, "loper", 12)
+    equal(e.start, 7); equal(e.stop, 12); equal(e.text, "developer")
+    equal(Completion.accept(items, "dev", 10), nil)
+    equal(Completion.accept(items, "", 7), nil)
+    equal(Completion.accept(items, nil, 7), nil)
+    equal(Completion.accept(items, "zzz", 10), nil)
+    equal(Completion.accept(items, "developer", 16), nil)
+    equal(Completion.accept(items, "Developer", 16).text, "developer")
+end)
+
+test("completion accept keys edit the input or fall back", function()
+    local h, handlers, calls, discovered, count = completion_host()
+    local edits, falls = {}, 0
+    h.ui.input_edit = function(opts) edits[#edits+1] = opts; return { version = opts.version + 1 } end
+    Completion.attach(h, function() discovered(); return {"default","developer","devops"} end, 40)
+    assert(handlers["i<Tab>"] and handlers["i<Right>"])
+    local function press(key, text, cursor, version, sid)
+        handlers["i" .. key]({ key = key, fallback = function() falls = falls + 1; return true end,
+            input = text and { text = text, cursor = cursor or #text, version = version or 1, session_id = sid or "s" } })
+    end
+    press("<Tab>", "/agent deve", 11, 4)
+    equal(#edits, 1); equal(falls, 0)
+    equal(edits[1].start, 7); equal(edits[1].stop, 11); equal(edits[1].text, "developer")
+    equal(edits[1].version, 4); equal(edits[1].session_id, "s"); equal(edits[1].strict, true)
+    press("<Right>", "/agent devo", 11, 5)
+    equal(#edits, 2); equal(edits[2].text, "devops"); equal(count(), 1)
+    press("<Tab>", "/agent dev", 10); equal(falls, 1)
+    press("<Tab>", "/agent ", 7); equal(falls, 2)
+    press("<Tab>", "/agent developer", 16); equal(falls, 3)
+    press("<Right>", "/agent deve", 9); equal(falls, 4)
+    press("<Tab>", "hello", 5); equal(falls, 5)
+    press("<Tab>", nil); equal(falls, 6)
+    equal(#edits, 2)
+    h.ui.input_edit = function() return nil, "stale" end
+    press("<Tab>", "/agent deve", 11); equal(falls, 7)
+    h.ui.input_edit = function() error("permission denied: 'input' not granted") end
+    press("<Right>", "/agent deve", 11); equal(falls, 8)
+    equal(#calls, 0)
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))
