@@ -31,7 +31,7 @@ switch roles by opening a new chat without repurposing the existing one.
 - **Agent picker** — type `/agent`, search your catalogue, and open a fresh chat.
 - **Partial selection and inline suggestions** — type `/agent rev` and press
   Enter to open a unique match, or see dimmed candidate suggestions in the chat
-  input while typing. Press Tab or → to complete a single suggestion.
+  input while typing. Press → to complete a single suggestion.
   Ambiguous queries open the picker pre-filtered and ranked.
 - **Per-agent model and reasoning** — choose available models in the picker;
   preferences are saved locally, separately from your personas.
@@ -82,11 +82,11 @@ The plugin requests filesystem read/write, session creation, session read,
 input and agent permissions. Session read is used only to read the chat input
 draft while it starts with `/agent ` to draw inline suggestions; drafts are not
 stored or sent. Input and agent are required by Maki to edit the chat input;
-they are used only when Tab or → accepts a single `/agent` suggestion. The
+they are used only when → accepts a single `/agent` suggestion. The
 plugin never submits input or calls a model. It does not request shell
 execution or network access. If `session_read` is revoked, inline suggestions
-and Tab/→ completion are disabled; if `input` or `agent` is revoked, only
-Tab/→ completion is disabled. The picker and partial `/agent` selection keep
+and → completion are disabled; if `input` or `agent` is revoked, only
+→ completion is disabled. The picker and partial `/agent` selection keep
 working.
 
 No custom loader or agent directory configuration is required.

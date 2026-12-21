@@ -60,14 +60,14 @@ unexecuted check as passed.
 | External directory | Plain Markdown and YAML manifests recognized |
 | Picker | Compact size, literal case-insensitive ranked search (exact, prefix, substring), paste, Backspace/Ctrl+U, Up/Down/Ctrl+P/Ctrl+N, Home/End, Enter, Escape, resize, many agents, source paths under home shown as `~` |
 | Partial selection | `/agent <unique partial>` opens that agent; exact name wins even if also a prefix of another; ambiguous opens the picker pre-filtered and ranked; no match flashes Unknown and creates no session; `/agent default` works with invalid preferences; partial with invalid preferences shows the preferences error |
-| Inline suggestions | Typing `/agent <query>` shows dimmed ghost/list matching what Enter does; no interference with native `/` command completion; Enter after typing args; Tab and Right complete a single suggestion (prefix and substring) and otherwise keep native behavior (plan/build toggle, cursor move); multiple tabs keep independent state; revoking `session_read` disables only suggestions and completion; revoking `input` or `agent` disables only completion; performance stays flat with many agents (no per-keystroke discovery) |
+| Inline suggestions | Typing `/agent <query>` shows dimmed ghost/list matching what Enter does; no interference with native `/` command completion; Enter after typing args; Right completes a single suggestion (prefix and substring) and otherwise moves the cursor natively; Tab stays with the native `/` command palette; multiple tabs keep independent state; revoking `session_read` disables only suggestions and completion; revoking `input` or `agent` disables only completion; performance stays flat with many agents (no per-keystroke discovery) |
 | Direct selection | New primary session, original transcript untouched |
 | Model/thinking | Tab configuration lists native available models, filters by full spec, saves and reloads one profile, Escape cancels, reset restores definition defaults; current session unchanged; verify native effective model and effort after opening a new chat |
 | First and subsequent turns | Only selected persona in system prompt; ordinary sessions unaffected |
 | Resume/reload | Persona snapshot and indicator survive, including a changed source file |
 | Skills | Native discovery and on-demand loading work; no false restriction |
 | Cancellation/errors | No unexpected model call, no existing chat deleted or altered; empty catalogue and write failure visible; malformed JSON, nulls and arrays rejected, invalid preferences not overwritten |
-| Permissions | No unnecessary grants (adds `session_read` for input draft suggestions; `input` and `agent` only because Maki requires them for `input_edit` on Tab/Right completion); inherited native approval behavior unchanged |
+| Permissions | No unnecessary grants (adds `session_read` for input draft suggestions; `input` and `agent` only because Maki requires them for `input_edit` on Right completion); inherited native approval behavior unchanged |
 | Token use | No extra model requests; compare actual input/cached/output token counts against baseline |
 
 Use Maki logs and native telemetry to verify results. Check folder trust,

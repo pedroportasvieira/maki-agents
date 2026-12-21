@@ -67,10 +67,9 @@ enabled; record the Maki version and exact package revision.
 10. Inline suggestions: type `/agent ` in a blank draft and confirm dimmed
     candidate names appear at end of line and change as you type; for a unique
     prefix confirm inline ghost suffix; for a substring-only unique match confirm
-    the dimmed `→ name` hint. With a single suggestion press Tab and, separately,
-    Right: the query becomes the full agent name and the marks disappear; Enter
-    then opens it. With several or no suggestions, Tab still toggles plan/build
-    and Right behaves natively. Confirm typing ordinary text never shows marks and
+    the dimmed `→ name` hint. With a single suggestion press Right: the query
+    becomes the full agent name and the marks disappear; Enter then opens it.
+    With several or no suggestions, Right behaves natively. Confirm typing ordinary text never shows marks and
     that native `/` command completion still works. Type `/agent foo` then more
     arguments and press Enter; multi-tab changes keep independent state. Revoke
     `session_read` and confirm only suggestions disappear. With many agents,

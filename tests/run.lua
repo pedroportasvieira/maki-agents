@@ -902,7 +902,7 @@ test("command resolves unique partial, ambiguous opens picker, unknown flashes",
         commands["/agent"].handler({fargs={"a","b"}})
         assert(flashes[#flashes]:find("Usage", 1, true))
         assert(autocmds["InputChanged"] and autocmds["ModeChanged"])
-        equal(table.concat(keys, ","), "i<Tab>,i<Right>")
+        equal(table.concat(keys, ","), "i<Right>")
     end)
     _G.maki = nil
     package.loaded["maki_agents"] = nil
@@ -1050,26 +1050,26 @@ test("completion accept keys edit the input or fall back", function()
     local edits, falls = {}, 0
     h.ui.input_edit = function(opts) edits[#edits+1] = opts; return { version = opts.version + 1 } end
     Completion.attach(h, function() discovered(); return {"default","developer","devops"} end, 40)
-    assert(handlers["i<Tab>"] and handlers["i<Right>"])
+    assert(handlers["i<Right>"] and not handlers["i<Tab>"])
     local function press(key, text, cursor, version, sid)
         handlers["i" .. key]({ key = key, fallback = function() falls = falls + 1; return true end,
             input = text and { text = text, cursor = cursor or #text, version = version or 1, session_id = sid or "s" } })
     end
-    press("<Tab>", "/agent deve", 11, 4)
+    press("<Right>", "/agent deve", 11, 4)
     equal(#edits, 1); equal(falls, 0)
     equal(edits[1].start, 7); equal(edits[1].stop, 11); equal(edits[1].text, "developer")
     equal(edits[1].version, 4); equal(edits[1].session_id, "s"); equal(edits[1].strict, true)
     press("<Right>", "/agent devo", 11, 5)
     equal(#edits, 2); equal(edits[2].text, "devops"); equal(count(), 1)
-    press("<Tab>", "/agent dev", 10); equal(falls, 1)
-    press("<Tab>", "/agent ", 7); equal(falls, 2)
-    press("<Tab>", "/agent developer", 16); equal(falls, 3)
+    press("<Right>", "/agent dev", 10); equal(falls, 1)
+    press("<Right>", "/agent ", 7); equal(falls, 2)
+    press("<Right>", "/agent developer", 16); equal(falls, 3)
     press("<Right>", "/agent deve", 9); equal(falls, 4)
-    press("<Tab>", "hello", 5); equal(falls, 5)
-    press("<Tab>", nil); equal(falls, 6)
+    press("<Right>", "hello", 5); equal(falls, 5)
+    press("<Right>", nil); equal(falls, 6)
     equal(#edits, 2)
     h.ui.input_edit = function() return nil, "stale" end
-    press("<Tab>", "/agent deve", 11); equal(falls, 7)
+    press("<Right>", "/agent deve", 11); equal(falls, 7)
     h.ui.input_edit = function() error("permission denied: 'input' not granted") end
     press("<Right>", "/agent deve", 11); equal(falls, 8)
     equal(#calls, 0)

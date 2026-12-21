@@ -8,7 +8,8 @@ local MAX_NAMES = 3
 local NONE_TEXT = "no matching agent"
 local ENTER_HINT = " · Enter"
 local MORE_MARK = "+%d"
-local ACCEPT_KEYS = { "<Tab>", "<Right>" }
+-- Tab cannot be used: the native "/" command palette takes it first.
+local ACCEPT_KEY = "<Right>"
 
 -- Query after "/agent " while cursor at end of single-line input.
 function M.parse(text, cursor)
@@ -65,7 +66,7 @@ function M.accept(matches, query, cursor)
     return { start = cursor - #query, stop = cursor, text = agent.name }
 end
 
--- Registers InputChanged/ModeChanged and the accept keys; candidates_fn
+-- Registers InputChanged/ModeChanged and the accept key; candidates_fn
 -- returns agent names (ordered, default first) once per mode entry per session.
 function M.attach(host, candidates_fn, max_width)
     local session_id, version, warned
@@ -155,9 +156,7 @@ function M.attach(host, candidates_fn, max_width)
     end
     host.api.create_autocmd("InputChanged", { callback = guard(on_input) })
     host.api.create_autocmd("ModeChanged", { callback = guard(on_mode) })
-    for _, key in ipairs(ACCEPT_KEYS) do
-        host.keymap.set("i", key, guard(on_accept), { desc = "Accept /agent suggestion" })
-    end
+    host.keymap.set("i", ACCEPT_KEY, guard(on_accept), { desc = "Accept /agent suggestion" })
 end
 
 return M
