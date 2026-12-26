@@ -36,7 +36,7 @@ switch roles by opening a new chat without repurposing the existing one.
   Ambiguous queries open the picker pre-filtered and ranked.
 - **Per-agent model and reasoning** — choose available models in the picker;
   preferences are saved locally, separately from your personas.
-- **Repeat agent shortcut** — press Alt+n (`<M-n>`) to start another
+- **Repeat agent shortcut** — press Ctrl+n (`<C-n>`) to start another
   conversation with the focused session's agent. Native sessions open the
   picker instead. Toggle the shortcut in Settings if it conflicts.
 - **Portable definitions** — use ordinary Markdown, optional YAML frontmatter,
@@ -159,7 +159,7 @@ matches first, then name prefixes, then substrings (case-insensitive). Look for 
 | `/agent product-manager` | Open a new session directly with product-manager |
 | `/agent rev` | Open a unique partial match directly; ambiguous queries open a pre-filtered ranked picker |
 | `/agent default` | Open a normal Maki session |
-| Alt+n (`<M-n>`) | Repeat the focused session's agent; a native session opens the picker (can be toggled in Settings) |
+| Ctrl+n (`<C-n>`) | Repeat the focused session's agent; a native session opens the picker (can be toggled in Settings) |
 
 | Key | Action |
 | --- | --- |
@@ -198,14 +198,14 @@ in the new session; Maki may fall back if a requested model is unavailable.
 
 ### Repeat the current agent (shortcut and Settings)
 
-Press Alt+n (`<M-n>`) to open a new, blank session using the focused session's
+Press Ctrl+n (`<C-n>`) to open a new, blank session using the focused session's
 agent, with the same prompt, model/thinking preferences and status indicator as
 `/agent <name>`. A native session without an agent opens the agent picker
 instead. Removed agents, damaged session state and invalid preferences report
 the same errors as `/agent <name>` and create no session; the existing
 conversation is never modified.
 
-- Alt+n works in normal and insert mode with any draft, because a chord does
+- Ctrl+n works in normal and insert mode with any draft, because a chord does
   not type text. If it conflicts with your own binding, disable it in Settings.
 - Open `/agent` and press Shift+Tab to open Settings; Escape returns to the
   picker with the search and selection unchanged. The Settings screen groups

@@ -77,7 +77,7 @@ enabled; record the Maki version and exact package revision.
     `session_read` and confirm only suggestions disappear. With many agents,
     confirm typing remains responsive and no filesystem scan runs per key.
 11. Repeat-agent shortcut: in a disposable config without `agent-settings.json`,
-    press Alt+n (`<M-n>`) with an empty and with a non-empty draft of a session
+    press Ctrl+n (`<C-n>`) with an empty and with a non-empty draft of a session
     started with `smoke-researcher`; a new session with the same agent and
     status opens each time. In a native session the same chord opens the agent
     picker. Use two panes with different agents to confirm each repeats its

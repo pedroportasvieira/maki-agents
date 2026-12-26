@@ -3,7 +3,7 @@ local Settings = require("maki_agents.settings")
 local M = {}
 
 local MODES = { "n", "i" }
-M.CHORD = "<M-n>"
+M.CHORD = "<C-n>"
 local DESC = "Repeat current agent shortcut"
 
 function M.attach(host, action, enabled)

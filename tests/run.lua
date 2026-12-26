@@ -961,7 +961,7 @@ test("command resolves unique partial, ambiguous opens picker, unknown flashes",
         assert(flashes[#flashes]:find("Usage", 1, true))
         assert(autocmds["InputChanged"] and autocmds["ModeChanged"])
         assert(h.keymap.handlers["i|<Right>"])
-        assert(h.keymap.handlers["i|<M-n>"] and h.keymap.handlers["n|<M-n>"])
+        assert(h.keymap.handlers["i|<C-n>"] and h.keymap.handlers["n|<C-n>"])
     end)
     _G.maki = nil
     package.loaded["maki_agents"] = nil
@@ -1248,27 +1248,27 @@ test("shortcut binds one chord in both modes with any draft", function()
   local h, files = leader_host()
   local actions = 0
   local c = Shortcut.attach(h, function() actions = actions + 1 end, true)
-  equal(c.enabled, true); equal(c.chord, "<M-n>"); equal(c.error, nil)
-  assert(h.keymap.handlers["i|<M-n>"] and h.keymap.handlers["n|<M-n>"])
-  local falls = press(h.keymap, "i", "<M-n>", { input = { text = "working draft" } })
+  equal(c.enabled, true); equal(c.chord, "<C-n>"); equal(c.error, nil)
+  assert(h.keymap.handlers["i|<C-n>"] and h.keymap.handlers["n|<C-n>"])
+  local falls = press(h.keymap, "i", "<C-n>", { input = { text = "working draft" } })
   equal(falls, 0); equal(actions, 1)
-  assert(h.keymap.handlers["i|<M-n>"], "binding must persist after firing")
+  assert(h.keymap.handlers["i|<C-n>"], "binding must persist after firing")
   -- Disable removes the binding and persists the choice.
   assert(c.set_enabled(false))
   equal(c.enabled, false)
   equal(files["/config/agent-settings.json"], '{"repeat_agent":false}\n')
-  equal(h.keymap.handlers["i|<M-n>"], nil)
-  equal(h.keymap.handlers["n|<M-n>"], nil)
+  equal(h.keymap.handlers["i|<C-n>"], nil)
+  equal(h.keymap.handlers["n|<C-n>"], nil)
   -- Re-enable binds again and writes the default document.
   assert(c.set_enabled(true))
   equal(c.enabled, true)
   equal(files["/config/agent-settings.json"], "{}\n")
-  assert(h.keymap.handlers["i|<M-n>"] and h.keymap.handlers["n|<M-n>"])
+  assert(h.keymap.handlers["i|<C-n>"] and h.keymap.handlers["n|<C-n>"])
   -- Attaching disabled creates no binding.
   local h2 = leader_host()
   local c2 = Shortcut.attach(h2, function() end, false)
   equal(c2.enabled, false)
-  equal(h2.keymap.handlers["i|<M-n>"], nil)
+  equal(h2.keymap.handlers["i|<C-n>"], nil)
 end)
 
 test("shortcut bind and save failures keep or restore safe state", function()
@@ -1281,7 +1281,7 @@ test("shortcut bind and save failures keep or restore safe state", function()
   end
   local c = Shortcut.attach(h, function() end, true)
   assert(c.error); assert(logged)
-  equal(h.keymap.handlers["i|<M-n>"], nil)
+  equal(h.keymap.handlers["i|<C-n>"], nil)
   local lines = SettingsPicker.lines(SettingsPicker.begin(h, c), 80, 14,
     function(text, width) return text:sub(1, width) end)
   local text = rendered(lines)
@@ -1293,7 +1293,7 @@ test("shortcut bind and save failures keep or restore safe state", function()
   local ok, err = c2.set_enabled(true)
   equal(ok, nil); assert(err:find("disk error", 1, true))
   equal(c2.enabled, false)
-  equal(h2.keymap.handlers["i|<M-n>"], nil)
+  equal(h2.keymap.handlers["i|<C-n>"], nil)
   equal(files2["/config/agent-settings.json"], nil)
   -- Failed save while disabling keeps the old binding active.
   local h3, files3 = leader_host()
@@ -1302,16 +1302,16 @@ test("shortcut bind and save failures keep or restore safe state", function()
   ok, err = c3.set_enabled(false)
   equal(ok, nil); assert(err:find("disk error", 1, true))
   equal(c3.enabled, true)
-  assert(h3.keymap.handlers["i|<M-n>"] and h3.keymap.handlers["n|<M-n>"])
+  assert(h3.keymap.handlers["i|<C-n>"] and h3.keymap.handlers["n|<C-n>"])
   equal(files3["/config/agent-settings.json"], nil)
 end)
 
 test("shortcut conflict warns with owner and keeps binding active", function()
   local h = leader_host()
-  h.keymap.reservations["n|<M-n>"] = "other-plugin"
+  h.keymap.reservations["n|<C-n>"] = "other-plugin"
   local c = Shortcut.attach(h, function() end, true)
   assert(c.warning and c.warning:find("other-plugin", 1, true))
-  assert(h.keymap.handlers["i|<M-n>"] and h.keymap.handlers["n|<M-n>"])
+  assert(h.keymap.handlers["i|<C-n>"] and h.keymap.handlers["n|<C-n>"])
   local warned = false
   for _, item in ipairs(h.log_msgs) do
     if item[1] == "warn" and item[2]:find("other-plugin", 1, true) then warned = true end
@@ -1333,7 +1333,7 @@ test("settings picker shows organized rows, toggles and status area", function()
   assert(text:find("Repeat agent shortcut", 1, true))
   assert(text:find("Enabled", 1, true))
   assert(text:find("focused session's agent", 1, true))
-  assert(text:find("Key: Alt+n in normal and insert mode", 1, true))
+  assert(text:find("Key: Ctrl+n in normal and insert mode", 1, true))
   assert(text:find("\n\n", 1, true), "settings sections need blank line separation")
   -- Navigation is safe with one row.
   equal(SettingsPicker.event(h, editor, { type = "key", key = "<Down>" }), nil)
@@ -1499,10 +1499,10 @@ test("repeat agent opens the agent of each focused session; native opens picker"
     end
     assert(reviewer_sid and researcher_sid)
     h.current_session = reviewer_sid
-    press(h.keymap, "i", "<M-n>", { input = { text = "" } })
+    press(h.keymap, "i", "<C-n>", { input = { text = "" } })
     equal(#sessions, 3); equal(sessions[3].title, "Agent: reviewer")
     h.current_session = researcher_sid
-    press(h.keymap, "i", "<M-n>", { input = { text = "" } })
+    press(h.keymap, "i", "<C-n>", { input = { text = "" } })
     equal(#sessions, 4); equal(sessions[4].title, "Agent: researcher")
     -- Native session has no snapshot: it opens the picker, creating no session.
     f.commands["/agent"].handler({ fargs = { "default" } })
@@ -1513,7 +1513,7 @@ test("repeat agent opens the agent of each focused session; native opens picker"
     end
     assert(native_sid)
     h.current_session = native_sid
-    press(h.keymap, "i", "<M-n>", { input = { text = "" } })
+    press(h.keymap, "i", "<C-n>", { input = { text = "" } })
     equal(#sessions, 5)
     equal(#f.opens, 1)
     equal(f.opens[1].title, "Agents")
@@ -1539,20 +1539,20 @@ test("repeat agent errors: removed partial name, corrupted snapshot, invalid pre
       { "reviewer.md", "file" }, { "researcher.md", "file" },
     }
     h.current_session = sid
-    press(h.keymap, "i", "<M-n>", { input = { text = "" } })
+    press(h.keymap, "i", "<C-n>", { input = { text = "" } })
     equal(#sessions, 1)
     assert(f.flashes[#f.flashes]:find("Unknown or invalid agent: review", 1, true))
     -- Corrupted snapshot.
     local state_path = "/state/" .. sid .. "/primary-agent-v1"
     files[state_path] = "broken"
-    press(h.keymap, "i", "<M-n>", { input = { text = "" } })
+    press(h.keymap, "i", "<C-n>", { input = { text = "" } })
     equal(#sessions, 1)
     assert(f.flashes[#f.flashes]:find("Invalid agent state", 1, true))
     files[state_path] = "review\nREVIEW"
     -- Invalid preferences.
     files["/config/agent-models.json"] = "bad"
     h.json = fake_json(function() return nil, "invalid JSON" end)
-    press(h.keymap, "i", "<M-n>", { input = { text = "" } })
+    press(h.keymap, "i", "<C-n>", { input = { text = "" } })
     equal(#sessions, 1)
     assert(f.flashes[#f.flashes]:find("Invalid agent model preferences", 1, true))
   end)
@@ -1569,7 +1569,7 @@ test("setup startup invalid settings, disabled setting and bind failure keep /ag
   h.log.warn = function(msg) if msg:find("agent-settings.json", 1, true) then warned = true end end
   with_maki(h, function()
     assert(warned)
-    assert(h.keymap.handlers["i|<M-n>"])
+    assert(h.keymap.handlers["i|<C-n>"])
     f.commands["/agent"].handler({ fargs = { "reviewer" } })
     equal(#sessions, 1)
   end)
@@ -1581,8 +1581,8 @@ test("setup startup invalid settings, disabled setting and bind failure keep /ag
   files3["/home/test/.agents/agents/reviewer.md"] = "R"
   files3["/config/agent-settings.json"] = '{"repeat_agent":false}'
   with_maki(h3, function()
-    equal(h3.keymap.handlers["i|<M-n>"], nil)
-    equal(h3.keymap.handlers["n|<M-n>"], nil)
+    equal(h3.keymap.handlers["i|<C-n>"], nil)
+    equal(h3.keymap.handlers["n|<C-n>"], nil)
     f3.commands["/agent"].handler({ fargs = { "reviewer" } })
     equal(#sessions3, 1)
   end)

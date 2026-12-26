@@ -74,10 +74,13 @@ native API does not expose a full effort list; Maki resolves requested levels.
 
 ## Repeat-agent shortcut
 
-The repeat shortcut is a single chord, `<M-n>`, bound in normal and insert
-modes when enabled. A chord does not type text, so it acts with any draft and
-needs no draft check, timer or temporary second-key binding. The second key is
-fixed; arbitrary multi-key sequences are out of scope.
+The repeat shortcut is a single chord, `<C-n>`, bound in normal and insert
+modes when enabled. Ctrl+n is free in Maki's chat input (Ctrl+n is only the
+new-session key inside Maki's pickers, which take keys first) and is forwarded
+by terminal multiplexers such as TuiOS, which capture Alt+n. A chord does not
+type text, so it acts with any draft and needs no draft check, timer or
+temporary second-key binding. The second key is fixed; arbitrary multi-key
+sequences are out of scope.
 
 The repeat action reads the focused session id with `maki.session.current()`,
 loads its persona snapshot, and then resolves the agent. A native session
