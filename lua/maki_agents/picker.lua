@@ -256,8 +256,14 @@ function M.open(host, agents, errors, locations, on_select, on_configure, opts)
                 local event = win:recv()
                 if not event or event.type == "close" then break end
                 if event.type == "resize" then
-                    width = event.width or width
-                    height = event.height or height
+                    local new_width = event.width or width
+                    local new_height = event.height or height
+                    if settings_view and settings_saved_height then
+                        local delta = new_height - height
+                        settings_saved_height = math.max(1,
+                            math.min(settings_saved_height + delta, new_height))
+                    end
+                    width, height = new_width, new_height
                 elseif settings_view then
                     if SettingsPicker.event(host, settings_view, event) == "close" then
                         close_settings()

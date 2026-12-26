@@ -92,12 +92,14 @@ Removed agents, damaged snapshots and invalid preferences report the existing
 errors and create no session.
 
 The shortcut is enabled by default and can be disabled in Settings so a key
-that a user or terminal wrapper already binds elsewhere does not collide. Enabling binds the chord
-(trying `unique = true`, then retrying without it and warning with the owning
-plugin name), then saves settings; a failed save removes the new binding.
-Disabling saves first, then removes the binding; a failed save keeps the old
-binding. A startup bind failure is logged and shown as an error in Settings
-without breaking `/agent` and without needing `session_read`.
+that a user or terminal wrapper already binds elsewhere does not collide.
+Enabling binds the chord with `unique = true`, then saves settings. If the key
+is already bound, no binding is installed, the existing binding is untouched,
+and Settings reports the conflict with the owning plugin name. A failed or
+throwing save removes the newly installed binding. Disabling saves first, then
+removes only a binding installed by this shortcut; a failed or throwing save
+keeps the old binding. A startup bind failure is logged and shown as an error
+in Settings without breaking `/agent` and without needing `session_read`.
 
 Settings live in `agent-settings.json` under the Maki config directory, separate
 from `agent-models.json`. The only setting is the boolean `repeat_agent`;

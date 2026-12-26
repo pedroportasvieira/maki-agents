@@ -200,7 +200,7 @@ end)
 
 local Picker = require("maki_agents.picker")
 local function picker_host(keys, terminal, on_open)
-    local closed, rows, options = false, {}, nil
+    local closed, rows, options, configs = false, {}, nil, {}
     local i = 0
     local win = {
         recv = function()
@@ -209,6 +209,7 @@ local function picker_host(keys, terminal, on_open)
             if type(item) == "table" then return item end
             if item then return {type="key", key=item} end
         end,
+        set_config = function(_, cfg) configs[#configs + 1] = cfg end,
         close = function() closed = true end,
     }
     local host = {
@@ -230,7 +231,7 @@ local function picker_host(keys, terminal, on_open)
         async = { spawn = function(fn) fn() end },
         log = { error = function(err) error(err) end },
     }
-    return host, function() return closed, rows, options end
+    return host, function() return closed, rows, options, configs end
 end
 
 local function rendered(rows)
@@ -1304,19 +1305,41 @@ test("shortcut bind and save failures keep or restore safe state", function()
   equal(c3.enabled, true)
   assert(h3.keymap.handlers["i|<C-n>"] and h3.keymap.handlers["n|<C-n>"])
   equal(files3["/config/agent-settings.json"], nil)
+  -- A thrown save is handled like a failed save: enabling rolls back the binding.
+  local h4 = leader_host()
+  local c4 = Shortcut.attach(h4, function() end, false)
+  h4.fs.atomic_write = function() error("write exploded") end
+  ok, err = c4.set_enabled(true)
+  equal(ok, nil); assert(err:find("write exploded", 1, true))
+  equal(c4.enabled, false)
+  equal(h4.keymap.handlers["i|<C-n>"], nil)
+  -- Disabling keeps the binding when the save throws.
+  local h5 = leader_host()
+  local c5 = Shortcut.attach(h5, function() end, true)
+  h5.fs.atomic_write = function() error("write exploded") end
+  ok, err = c5.set_enabled(false)
+  equal(ok, nil); assert(err:find("write exploded", 1, true))
+  equal(c5.enabled, true)
+  assert(h5.keymap.handlers["i|<C-n>"] and h5.keymap.handlers["n|<C-n>"])
 end)
 
-test("shortcut conflict warns with owner and keeps binding active", function()
+test("shortcut conflict reports owner and leaves existing binding untouched", function()
   local h = leader_host()
   h.keymap.reservations["n|<C-n>"] = "other-plugin"
   local c = Shortcut.attach(h, function() end, true)
-  assert(c.warning and c.warning:find("other-plugin", 1, true))
-  assert(h.keymap.handlers["i|<C-n>"] and h.keymap.handlers["n|<C-n>"])
-  local warned = false
+  assert(c.error and c.error:find("other-plugin", 1, true))
+  equal(c.enabled, true)
+  equal(h.keymap.handlers["i|<C-n>"], nil)
+  equal(h.keymap.handlers["n|<C-n>"], nil)
+  local logged = false
   for _, item in ipairs(h.log_msgs) do
-    if item[1] == "warn" and item[2]:find("other-plugin", 1, true) then warned = true end
+    if item[1] == "error" and item[2]:find("other-plugin", 1, true) then logged = true end
   end
-  assert(warned)
+  assert(logged)
+  -- Disabling with no installed binding still persists and clears the error.
+  assert(c.set_enabled(false))
+  equal(c.enabled, false); equal(c.error, nil)
+  equal(h.keymap.reservations["n|<C-n>"], "other-plugin")
 end)
 
 test("settings picker shows organized rows, toggles and status area", function()
@@ -1346,6 +1369,10 @@ test("settings picker shows organized rows, toggles and status area", function()
   text = render()
   assert(text:find("Disabled", 1, true))
   assert(text:find("Saved: Repeat agent shortcut disabled.", 1, true))
+  -- At the tight height of 10 the status block still fits.
+  local tight = render(10)
+  assert(tight:find("Saved: Repeat agent shortcut disabled.", 1, true))
+  assert(tight:find("Disabled", 1, true))
   -- Status sits after a blank line and a divider, separate from settings.
   local saved_pos = text:find("Saved: Repeat agent shortcut disabled.", 1, true)
   local before = text:sub(1, saved_pos - 1)
@@ -1427,8 +1454,34 @@ test("picker S-Tab settings works with an empty catalogue", function()
   local c = Shortcut.attach(host, function() end, true)
   Picker.open(host, {}, {}, {}, function() error("must not select") end, nil,
     { shortcut = c })
-  local closed, rows = info()
+  local closed, rows, opts, configs = info()
   equal(closed, true)
+  assert(#configs >= 2)
+  equal(configs[1].title, "Settings")
+  equal(configs[2].title, "Agents")
+end)
+
+test("picker Settings resize restores the resized picker height", function()
+  local host, info = picker_host({
+    "<S-Tab>", { type = "resize", width = 40, height = 10 }, "<Esc>", "<Esc>",
+  })
+  host.env = { config_dir = function() return "/config" end }
+  host.fs = {
+    joinpath = function(...) return table.concat({ ... }, "/") end,
+    metadata = function() end,
+  }
+  host.json = settings_json({})
+  host.keymap = fake_keymap()
+  local c = Shortcut.attach(host, function() end, true)
+  local a = plain(); a.scope = "user"
+  Picker.open(host, { a }, {}, {}, function() error("must not select") end, nil,
+    { shortcut = c })
+  local closed, rows, opts, configs = info()
+  equal(closed, true)
+  equal(configs[1].title, "Settings")
+  equal(configs[1].height, 14)
+  equal(configs[2].title, "Agents")
+  equal(configs[2].height, 8)
 end)
 
 local function setup_host(opts)

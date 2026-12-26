@@ -89,7 +89,9 @@ enabled; record the Maki version and exact package revision.
     binding applies immediately and the file is `{}`. Disable it again and run
     `/agent-new`; it must still open a new session for the focused agent.
     Confirm picker query and selection survive returning with Escape, and that
-    `agent-models.json` is unchanged.
+    `agent-models.json` is unchanged. If another binding already holds Ctrl+n,
+    confirm the existing binding still works and Settings reports the conflict
+    with the owner.
 12. Restore the original preference file if backed up, or remove only the
    temporary preference and `agent-settings.json` files created for this test.
    Delete the temporary test definition. Do not remove unrelated configuration

@@ -215,8 +215,9 @@ conversation is never modified.
   selected entry below, and keeps success, warning and error messages in a
   separate status area.
 - Select `Repeat agent shortcut` and press Enter to toggle it between Enabled
-  and Disabled. Changes apply immediately without reload. Conflict warnings
-  name the plugin that owns the key while the binding still applies.
+  and Disabled. Changes apply immediately without reload. If Ctrl+n is already
+  bound, the existing binding is left untouched and Settings reports the
+  conflict with the owning plugin name; use `/agent-new` until it is free.
 - The screen is a list, ready for additional settings later.
 
 Settings are stored atomically in `agent-settings.json` under Maki's global

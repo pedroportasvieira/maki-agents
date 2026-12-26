@@ -25,9 +25,6 @@ local function status_lines(editor, shortcut)
     if shortcut.error then
         out[#out + 1] = { kind = "Error", text = shortcut.error }
     end
-    if shortcut.warning then
-        out[#out + 1] = { kind = "Warning", text = shortcut.warning }
-    end
     if editor.notice then
         out[#out + 1] = editor.notice
     end
@@ -89,11 +86,11 @@ function M.lines(editor, width, height, fit)
     local selected = rows[editor.index] or rows[1]
     local status = status_lines(editor, shortcut)
 
-    -- Reserve a distinct bottom status area when the window is tall enough.
+    -- Reserve a distinct bottom status area and guarantee room for it.
     local visible_status = {}
     local status_height = 0
-    if #status > 0 and height >= 10 then
-        local room = math.max(1, height - 7)
+    if #status > 0 and height >= 6 then
+        local room = math.max(1, height - 5)
         for i = 1, math.min(#status, room) do visible_status[i] = status[i] end
         status_height = #visible_status + 2 -- blank, rule, messages
     end
@@ -109,11 +106,33 @@ function M.lines(editor, width, height, fit)
     add("maki-agents settings", "bold")
     add(rule_for(width), "dim")
 
-    local body = height - #lines - status_height
-    local show_details = body >= 5
-    local detail_count = show_details and (1 + 3) or 0 -- blank + label/description/detail
-    local section_count = body >= 4 and 1 or 0
-    local capacity = math.max(1, body - section_count - detail_count)
+    local body = math.max(0, height - #lines - status_height)
+    local section_count = body >= 3 and 1 or 0
+    local rows_budget = math.max(1, body - section_count)
+
+    local details = {}
+    if selected then
+        if selected.label then details[#details + 1] = { selected.label, "bold" } end
+        if selected.description then details[#details + 1] = { selected.description, "dim" } end
+        if selected.detail then details[#details + 1] = { selected.detail, "dim" } end
+    end
+    local room_for_details = rows_budget - 1
+    local detail_blank, detail_lines = false, {}
+    if room_for_details >= #details + 1 then
+        detail_blank, detail_lines = true, details
+    elseif room_for_details >= #details then
+        detail_lines = details
+    elseif room_for_details == 2 then
+        detail_lines = {
+            { selected.description or selected.label or "", "dim" },
+            { selected.detail or "", "dim" },
+        }
+    elseif room_for_details == 1 then
+        detail_lines = { { selected.description or selected.label or "", "dim" } }
+    end
+    local reserved_details = #detail_lines + (detail_blank and 1 or 0)
+    local capacity = math.max(1, rows_budget - reserved_details)
+
     editor.offset = math.max(1, math.min(editor.offset, math.max(1, #rows - capacity + 1)))
     if editor.index < editor.offset then editor.offset = editor.index end
     if editor.index >= editor.offset + capacity then
@@ -131,12 +150,8 @@ function M.lines(editor, width, height, fit)
         if #left + 1 + #row.value > width then text = left .. "  " .. row.value end
         add(text, chosen and "item_selected" or nil)
     end
-    if show_details then
-        blank()
-        add(selected.label, "bold")
-        add(selected.description or "", "dim")
-        if selected.detail then add(selected.detail, "dim") end
-    end
+    if detail_blank then blank() end
+    for _, item in ipairs(detail_lines) do add(item[1], item[2]) end
     if #visible_status > 0 then
         blank()
         add(rule_for(width), "dim")
