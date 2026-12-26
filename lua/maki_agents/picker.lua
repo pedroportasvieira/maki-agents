@@ -100,13 +100,14 @@ function M.open(host, agents, errors, locations, on_select, on_configure, opts)
     local shortcut = opts and opts.shortcut
     local footers
     if empty_catalog then
-        footers = { { "↑/↓", "scroll" }, { "Enter", "default" }, { "Esc", "close" } }
+        footers = { { "↑/↓", "scroll" }, { "Enter", "default" } }
     elseif on_configure then
-        footers = { { "↑/↓", "move" }, { "Tab", "configure" }, { "Enter", "open" }, { "Esc", "close" } }
+        footers = { { "↑/↓", "move" }, { "Tab", "configure" }, { "Enter", "open" } }
     else
-        footers = { { "↑/↓", "move" }, { "Enter", "open" }, { "Esc", "close" } }
+        footers = { { "↑/↓", "move" }, { "Enter", "open" } }
     end
     if shortcut then footers[#footers + 1] = { "Shift+Tab", "settings" } end
+    footers[#footers + 1] = { "Esc", "close" }
     local SETTINGS_FOOTER = {
         { "↑/↓", "move" }, { "Enter", "toggle" }, { "Esc", "back" },
     }

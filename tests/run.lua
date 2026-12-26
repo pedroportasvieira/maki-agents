@@ -1411,6 +1411,8 @@ test("picker S-Tab settings preserves query and selection", function()
     if item[1] == "Shift+Tab" and item[2] == "settings" then found = true end
   end
   assert(found)
+  equal(opts.footer[#opts.footer][1], "Esc")
+  equal(opts.footer[#opts.footer][2], "close")
 end)
 
 test("picker S-Tab settings works with an empty catalogue", function()
