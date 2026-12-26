@@ -12,8 +12,7 @@ local function rows_for(shortcut)
             label = "Repeat agent shortcut",
             value = shortcut.enabled and "Enabled" or "Disabled",
             description = "Start a new conversation with the focused session's agent.",
-            detail = "Key: " .. shortcut.chord
-                .. " in normal and insert mode. Disable if it conflicts.",
+            detail = "Key: Alt+n in normal and insert mode. Disable if it conflicts.",
         },
     }
 end

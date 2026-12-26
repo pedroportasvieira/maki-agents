@@ -1333,7 +1333,7 @@ test("settings picker shows organized rows, toggles and status area", function()
   assert(text:find("Repeat agent shortcut", 1, true))
   assert(text:find("Enabled", 1, true))
   assert(text:find("focused session's agent", 1, true))
-  assert(text:find("Key: <M-n> in normal and insert mode", 1, true))
+  assert(text:find("Key: Alt+n in normal and insert mode", 1, true))
   assert(text:find("\n\n", 1, true), "settings sections need blank line separation")
   -- Navigation is safe with one row.
   equal(SettingsPicker.event(h, editor, { type = "key", key = "<Down>" }), nil)
