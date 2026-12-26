@@ -68,7 +68,9 @@ picker. Settings enlarges its host window, uses a sectioned list of rows with
 values, describes the selected row below, and reserves a separate status area
 for Saved, Warning and Error messages so feedback never mixes with settings.
 Tab opens a configuration view inside the picker, using the native available
-model catalogue. Saving replaces only the selected profile and refreshes the
+model catalogue. The byte-capped search query edits and deletes on UTF-8
+boundaries, and Settings rows measure display cells so values stay visible in
+narrow windows. Saving replaces only the selected profile and refreshes the
 in-memory catalogue; Escape cancels. No call to model.set or session.new is
 made by the configuration view. For models other than the focused one, the
 native API does not expose a full effort list; Maki resolves requested levels.
@@ -96,9 +98,13 @@ that a user or terminal wrapper already binds elsewhere does not collide.
 Enabling binds the chord with `unique = true`, then saves settings. If the key
 is already bound, no binding is installed, the existing binding is untouched,
 and Settings reports the conflict with the owning plugin name. A failed or
-throwing save removes the newly installed binding. Disabling saves first, then
-removes only a binding installed by this shortcut; a failed or throwing save
-keeps the old binding. A startup bind failure is logged and shown as an error
+throwing save removes the newly installed binding; if that removal also fails,
+the error reports the remaining binding and that reload is required.
+Disabling saves first, then removes only a binding installed by this shortcut;
+a failed or throwing save keeps the old binding. If removal fails after a
+successful save, the setting is not reported as applied: Settings shows an
+error that the binding remains active until reload and the session keeps its
+previous enabled state. A startup bind failure is logged and shown as an error
 in Settings without breaking `/agent` and without needing `session_read`.
 
 Settings live in `agent-settings.json` under the Maki config directory, separate
@@ -111,18 +117,23 @@ processes read the setting at startup and need `/reload` to apply a change.
 ## Failure behavior
 
 Invalid definitions do not become agents. Duplicate names in a directory
-are blocked. The host requires a blank session to open focused. The plugin immediately
+are blocked. Once a name is blocked by an invalid definition or duplicate,
+later roots cannot unblock it with a valid definition. The host requires a
+blank session to open focused. The plugin immediately
 persists its persona, without submitting a prompt, then confirms activation.
 If writing fails, the new tab remains visible with an error; no session is
 deleted. A temporary in-memory failure marker prevents treating activation
-as successful in the running process. No previous session is modified.
+as successful in the running process, keeps the failed status indicator when
+the session regains focus, and makes repeat reject that session instead of
+treating it as native. No previous session is modified.
 Atomic creation plus persona attachment is not a native API guarantee;
 wait for confirmation before entering the first message.
 
 Native model resolution, skill discovery and permission enforcement are
 outside the plugin. The host can fall back on model selection; the plugin
 does not claim to enforce a model allowlist. Missing state denotes a normal session; existing but unreadable or damaged
-snapshots produce an error hint. A removed snapshot cannot be distinguished
+snapshots validate against the same agent-name rules and produce an error hint
+and error status indicator. A removed snapshot cannot be distinguished
 from a normal session without additional native metadata. That limitation,
 and activation timing, require live validation.
 
@@ -140,7 +151,8 @@ results never show it, because Right does nothing there. It acts only when the d
 `/agent <query>` with the cursor at the end and the query resolves to exactly
 one agent that differs from the typed text (the same case Enter would select).
 The edit is `strict` against the key's input version. In every other case, or
-when the edit fails, the key falls back to Maki's native cursor movement. The
+when the edit fails, discovery errors or the event lacks input data, the key
+falls back to Maki's native cursor movement; the fallback runs at most once. The
 binding shadows other plugins' global insert-mode Right bindings, per Maki's
 key resolution. Tab is not used: the native `/` command palette takes keys
 before global bindings and uses Tab to complete the command name.

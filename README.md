@@ -296,8 +296,9 @@ needed for the standard paths.
 | 5 | `<project>/.maki/agents/` | Maki project |
 
 Later definitions override earlier ones with the same name. Duplicate names
-within a directory and invalid overrides are blocked and logged. Only direct
-Markdown files are scanned. The project root is the Git root, or the working
+within a directory and invalid overrides are blocked and logged. A blocked
+agent name stays blocked in later roots, even if a later definition is valid.
+Only direct Markdown files are scanned. The project root is the Git root, or the working
 directory outside Git (excluding the user's home). Missing optional directories
 are normal.
 

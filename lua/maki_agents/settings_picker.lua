@@ -80,7 +80,8 @@ local function rule_for(width)
     return string.rep("─", math.max(1, width))
 end
 
-function M.lines(editor, width, height, fit)
+function M.lines(editor, width, height, fit, ui)
+    local width_of = ui and ui.display_width or function(text) return #text end
     local shortcut = editor.shortcut
     local rows = rows_for(shortcut)
     local selected = rows[editor.index] or rows[1]
@@ -145,9 +146,17 @@ function M.lines(editor, width, height, fit)
         local chosen = i == editor.index
         local prefix = chosen and "› " or "  "
         local left = prefix .. row.label
-        local gap = math.max(1, width - #left - #row.value)
-        local text = left .. string.rep(" ", gap) .. row.value
-        if #left + 1 + #row.value > width then text = left .. "  " .. row.value end
+        local left_width = width_of(left)
+        local value_width = width_of(row.value)
+        local text
+        if left_width + 1 + value_width <= width then
+            text = left .. string.rep(" ", width - left_width - value_width) .. row.value
+        elseif value_width + 1 <= width then
+            local available = width - value_width - 1
+            text = (available > 0 and (fit(left, available) .. " ") or "") .. row.value
+        else
+            text = fit(row.value, width)
+        end
         add(text, chosen and "item_selected" or nil)
     end
     if detail_blank then blank() end

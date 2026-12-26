@@ -8,7 +8,25 @@ local fields = {
 }
 
 local function trim(value)
-    return (value:gsub("^%s+", ""):gsub("%s+$", ""))
+    local first = value:find("%S")
+    if not first then return "" end
+    local last = #value - value:reverse():find("%S") + 1
+    return value:sub(first, last)
+end
+
+local function sequence_length(value, limit)
+    if type(value) ~= "table" then return nil end
+    local count, highest = 0, 0
+    for key in pairs(value) do
+        if type(key) ~= "number" or key < 1 or key % 1 ~= 0
+            or (limit and key > limit) then
+            return nil
+        end
+        count = count + 1
+        if key > highest then highest = key end
+    end
+    if count ~= highest then return nil end
+    return highest
 end
 
 local function identifier(value)
@@ -63,17 +81,12 @@ function M.parse(text, filename, decode)
     local skills, seen = {}, {}
     if metadata.skills ~= nil then
         if type(metadata.skills) ~= "table" then return nil, "skills must be a sequence" end
-        local count = 0
-        for key in pairs(metadata.skills) do
-            if type(key) ~= "number" or key < 1 or key % 1 ~= 0 then
-                return nil, "skills must be a sequence"
-            end
-            count = count + 1
-        end
-        if count ~= #metadata.skills or count > 64 then
+        local count = sequence_length(metadata.skills, 64)
+        if not count then
             return nil, "skills must be a dense sequence of at most 64 names"
         end
-        for _, skill in ipairs(metadata.skills) do
+        for i = 1, count do
+            local skill = metadata.skills[i]
             if not identifier(skill) or seen[skill] then
                 return nil, "invalid or duplicate skill name"
             end

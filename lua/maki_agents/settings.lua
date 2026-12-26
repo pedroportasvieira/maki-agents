@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: MIT
+local Json = require("maki_agents.json")
 local M = {}
 
 local MAX_BYTES = 65536
@@ -16,21 +17,14 @@ local function defaults()
 end
 
 function M.parse(text, json)
-    if type(text) ~= "string" or #text > MAX_BYTES then
-        return nil, "settings must be a text file of at most 64 KiB"
-    end
-    local ok, value, err = pcall(json.decode, text)
-    if not ok or err or type(value) ~= "table" then
-        return nil, "invalid settings JSON object"
-    end
-    local compiled, validator = pcall(json.schema_validator, schema)
-    if not compiled or not validator then
-        return nil, "cannot validate settings schema"
-    end
-    local checked, violations = pcall(function() return validator:validate(value) end)
-    if not checked or violations ~= nil then
-        return nil, "expected an object with only a boolean repeat_agent setting"
-    end
+    local value, err = Json.object(text, json, schema, {
+        limit = MAX_BYTES,
+        size = "settings must be a text file of at most 64 KiB",
+        decode = "invalid settings JSON object",
+        schema = "cannot validate settings schema",
+        shape = "expected an object with only a boolean repeat_agent setting",
+    })
+    if not value then return nil, err end
     local settings = defaults()
     if value.repeat_agent ~= nil then
         if type(value.repeat_agent) ~= "boolean" then

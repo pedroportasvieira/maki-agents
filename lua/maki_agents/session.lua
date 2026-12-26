@@ -32,6 +32,10 @@ function M.start(host, agent)
     return id
 end
 
+function M.failed(id)
+    return failed[id] == true
+end
+
 function M.hint(host, ctx)
     if not ctx or not ctx.session_id then return "" end
     local id = ctx.session_id

@@ -39,12 +39,15 @@ function M.attach(host, action, enabled)
     end
 
     local function unbind()
-        if not bound then return end
-        bound = false
+        if not bound then return true end
         local ok, err = pcall(host.keymap.del, MODES, M.CHORD)
         if not ok then
-            host.log.warn("maki-agents: cannot remove key binding: " .. tostring(err))
+            local message = tostring(err)
+            host.log.warn("maki-agents: cannot remove key binding: " .. message)
+            return nil, message
         end
+        bound = false
+        return true
     end
 
     function self.set_enabled(target)
@@ -58,8 +61,13 @@ function M.attach(host, action, enabled)
             end
             local saved, save_err = save(true)
             if not saved then
-                unbind()
+                local unbound, unbind_err = unbind()
                 self.error = "Cannot save settings: " .. tostring(save_err)
+                if not unbound then
+                    self.error = self.error .. "; cannot remove key binding: " .. tostring(unbind_err)
+                        .. " (binding remains active until reload)"
+                end
+                host.log.error("maki-agents: " .. self.error)
                 return nil, self.error
             end
             self.enabled = true
@@ -71,7 +79,13 @@ function M.attach(host, action, enabled)
             self.error = "Cannot save settings: " .. tostring(save_err)
             return nil, self.error
         end
-        unbind()
+        local unbound, unbind_err = unbind()
+        if not unbound then
+            self.error = "Settings saved, but cannot remove key binding: " .. tostring(unbind_err)
+                .. "; " .. M.CHORD .. " remains active until reload"
+            host.log.error("maki-agents: " .. self.error)
+            return nil, self.error
+        end
         self.enabled = false
         self.error = nil
         return true

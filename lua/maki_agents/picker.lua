@@ -130,7 +130,31 @@ function M.open(host, agents, errors, locations, on_select, on_configure, opts)
     local matches = M.filter(items, query)
     local width, height = win.width, win.height
     local info_first, info_max = 1, 1
-    local editor, settings_view, notice
+    local editor, settings_view, notice, selected
+
+    local function handle_editor(event)
+        local action, profile = ModelPicker.event(host, editor, event)
+        if action == "cancel" then
+            editor = nil
+        elseif action == "save" then
+            local called, saved, save_err = pcall(on_configure, editor.agent, profile)
+            if called and saved then
+                notice = "Model preferences saved"
+            else
+                notice = "Cannot save model preferences: " .. tostring(called and save_err or saved)
+            end
+            editor = nil
+            ui.flash(notice)
+        end
+    end
+
+    local function navigate_empty(key)
+        if key == "<Down>" or key == "<C-n>" then info_first = math.min(info_max, info_first + 1)
+        elseif key == "<Up>" or key == "<C-p>" then info_first = math.max(1, info_first - 1)
+        elseif key == "<Home>" then info_first = 1
+        elseif key == "<End>" then info_first = info_max
+        end
+    end
 
     local function draw_empty()
         local content = empty_content(ui, width, locations, errors, home)
@@ -242,14 +266,13 @@ function M.open(host, agents, errors, locations, on_select, on_configure, opts)
     local function draw()
         if settings_view then
             buf:set_lines(SettingsPicker.lines(settings_view, width, height,
-                function(text, w) return fit(ui, text, w) end))
+                function(text, w) return fit(ui, text, w) end, ui))
         elseif editor then
             buf:set_lines(ModelPicker.lines(editor, width, height, function(text, w) return fit(ui, text, w) end))
         elseif empty_catalog then draw_empty() else draw_picker() end
     end
 
     host.async.spawn(function()
-        local selected
         local ok, err = pcall(function()
             draw()
             while true do
@@ -269,19 +292,7 @@ function M.open(host, agents, errors, locations, on_select, on_configure, opts)
                         close_settings()
                     end
                 elseif editor then
-                    local action, profile = ModelPicker.event(host, editor, event)
-                    if action == "cancel" then editor = nil
-                    elseif action == "save" then
-                        local called, saved, save_err = pcall(on_configure, editor.agent, profile)
-                        if called and saved then
-                            notice = "Model preferences saved"
-                            editor = nil
-                        else
-                            notice = "Cannot save model preferences: " .. tostring(called and save_err or saved)
-                            editor = nil
-                        end
-                        ui.flash(notice)
-                    end
+                    handle_editor(event)
                 elseif event.type == "paste" and not empty_catalog then
                     change_query(append_query(query, event.text or ""))
                 elseif event.type == "key" then
@@ -295,11 +306,7 @@ function M.open(host, agents, errors, locations, on_select, on_configure, opts)
                             break
                         end
                     elseif empty_catalog then
-                        if key == "<Down>" or key == "<C-n>" then info_first = math.min(info_max, info_first + 1)
-                        elseif key == "<Up>" or key == "<C-p>" then info_first = math.max(1, info_first - 1)
-                        elseif key == "<Home>" then info_first = 1
-                        elseif key == "<End>" then info_first = info_max
-                        end
+                        navigate_empty(key)
                     elseif key == "<Tab>" and on_configure then
                         local chosen = matches[index]
                         if chosen and chosen.name ~= "default" then

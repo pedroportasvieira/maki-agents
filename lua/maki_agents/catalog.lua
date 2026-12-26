@@ -2,6 +2,23 @@
 local Manifest = require("maki_agents.manifest")
 local M = {}
 
+local function read_definition(fs, decode, root, filename)
+    local path = fs.joinpath(root.path, filename)
+    local meta, read_err = fs.metadata(path)
+    local content
+    if meta and meta.is_file and meta.size <= 65536 then
+        content, read_err = fs.read(path)
+    else
+        read_err = read_err or "not a regular definition file of at most 64 KiB"
+    end
+    local agent, parse_err
+    if content then agent, parse_err = Manifest.parse(content, filename, decode) end
+    if not agent then return nil, path, parse_err or read_err end
+    agent.path = path
+    agent.scope = root.scope
+    return agent
+end
+
 -- Higher precedence roots are scanned last. Invalid definitions never
 -- replace valid ones silently: an ambiguous name is blocked instead.
 function M.discover(fs, decode, roots)
@@ -27,18 +44,9 @@ function M.discover(fs, decode, roots)
                 local filename, kind = entry[1], entry[2]
                 if (kind == "file" or kind == "link") and filename:match("%.md$")
                     and not filename:find("[/\\]") then
-                    local path = fs.joinpath(root.path, filename)
-                    local meta, read_err = fs.metadata(path)
-                    local content
-                    if meta and meta.is_file and meta.size <= 65536 then
-                        content, read_err = fs.read(path)
-                    else
-                        read_err = read_err or "not a regular definition file of at most 64 KiB"
-                    end
-                    local agent, parse_err
-                    if content then agent, parse_err = Manifest.parse(content, filename, decode) end
+                    local agent, path, parse_err = read_definition(fs, decode, root, filename)
                     if not agent then
-                        errors[#errors + 1] = path .. ": " .. tostring(parse_err or read_err)
+                        errors[#errors + 1] = path .. ": " .. tostring(parse_err)
                         local fallback = filename:gsub("%.md$", "")
                         blocked[fallback] = true
                         agents[fallback] = nil
@@ -48,8 +56,6 @@ function M.discover(fs, decode, roots)
                         errors[#errors + 1] = "Duplicate agent in " .. root.path .. ": " .. agent.name
                     elseif not blocked[agent.name] then
                         local_names[agent.name] = true
-                        agent.path = path
-                        agent.scope = root.scope
                         agents[agent.name] = agent
                     end
                 end
