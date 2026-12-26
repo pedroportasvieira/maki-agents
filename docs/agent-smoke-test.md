@@ -91,8 +91,9 @@ enabled; record the Maki version and exact package revision.
     Confirm picker query and selection survive returning with Escape, and that
     `agent-models.json` is unchanged.
 12. Restore the original preference file if backed up, or remove only the
-   temporary preference file created for this test. Delete the temporary
-   test definition. Do not remove unrelated configuration or session data.
+   temporary preference and `agent-settings.json` files created for this test.
+   Delete the temporary test definition. Do not remove unrelated configuration
+   or session data.
 
 Record actual results for discovery, activation, isolation, resume,
 filtering, cancellation, compact sizing, model/effort selection, persistence,

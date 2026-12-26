@@ -38,8 +38,8 @@ draft for inline `/agent` suggestions; drafts are not stored, sent or logged.
 Input and agent are required by Maki's `input_edit`, used only when Right
 accepts a single `/agent` suggestion by replacing the query with the agent name;
 the plugin never submits input or makes model calls. Filesystem writes
-are restricted by implementation to its session data and global model and
-shortcut settings; this is not a sandbox claim. The plugin does not change
+are restricted by implementation to its session data, global model preferences
+and plugin settings; this is not a sandbox claim. The plugin does not change
 permissions or register tools. Project definitions can contain arbitrary instructions; they
 are activated only by selection, not automatically on entry.
 
@@ -66,7 +66,8 @@ Shift+Tab opens Settings inside the picker (also with an empty catalogue)
 without changing the query, filter or selected row; Escape returns to the
 picker. Settings enlarges its host window, uses a sectioned list of rows with
 values, describes the selected row below, and reserves a separate status area
-for Saved, Warning and Error messages so feedback never mixes with settings. Tab opens a configuration view inside the picker, using the native available
+for Saved, Warning and Error messages so feedback never mixes with settings.
+Tab opens a configuration view inside the picker, using the native available
 model catalogue. Saving replaces only the selected profile and refreshes the
 in-memory catalogue; Escape cancels. No call to model.set or session.new is
 made by the configuration view. For models other than the focused one, the
@@ -79,9 +80,8 @@ modes when enabled. Ctrl+n is free in Maki's chat input (Ctrl+n is only the
 new-session key inside Maki's pickers, which take keys first) and is forwarded
 by terminal multiplexers such as TuiOS, which capture Alt+n. A chord does not
 type text, so it acts with any draft and needs no draft check, timer or
-temporary second-key binding. The second key is fixed; arbitrary multi-key
-sequences are out of scope. The same action is registered as `/agent-new` so
-users who cannot use the chord can still repeat the focused agent's session.
+temporary binding. The same action is registered as `/agent-new` so users who
+cannot use the chord can still repeat the focused agent's session.
 
 The repeat action reads the focused session id with `maki.session.current()`,
 loads its persona snapshot, and then resolves the agent. A native session
@@ -92,7 +92,7 @@ Removed agents, damaged snapshots and invalid preferences report the existing
 errors and create no session.
 
 The shortcut is enabled by default and can be disabled in Settings so a key
-that a user already binds elsewhere does not collide. Enabling binds the chord
+that a user or terminal wrapper already binds elsewhere does not collide. Enabling binds the chord
 (trying `unique = true`, then retrying without it and warning with the owning
 plugin name), then saves settings; a failed save removes the new binding.
 Disabling saves first, then removes the binding; a failed save keeps the old

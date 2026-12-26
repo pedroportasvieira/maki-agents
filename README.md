@@ -37,8 +37,9 @@ switch roles by opening a new chat without repurposing the existing one.
 - **Per-agent model and reasoning** — choose available models in the picker;
   preferences are saved locally, separately from your personas.
 - **Repeat agent shortcut** — press Ctrl+n (`<C-n>`) to start another
-  conversation with the focused session's agent. Native sessions open the
-  picker instead. Toggle the shortcut in Settings if it conflicts.
+  conversation with the focused session's agent, or run `/agent-new`. Native
+  sessions open the picker instead. Toggle the shortcut in Settings if it
+  conflicts.
 - **Portable definitions** — use ordinary Markdown, optional YAML frontmatter,
   shared global or project folders, and Maki-specific overrides.
 - **Native sessions** — each chat has its own saved persona and an active-agent
@@ -88,13 +89,12 @@ The plugin requests filesystem read/write, session creation, session read,
 input and agent permissions. Session read is used only to read the chat input
 draft while it starts with `/agent ` to draw inline suggestions; drafts are
 not stored or sent. Input and agent are required by Maki to edit the chat
-input;
-they are used only when → accepts a single `/agent` suggestion. The
+input; they are used only when → accepts a single `/agent` suggestion. The
 plugin never submits input or calls a model. It does not request shell
 execution or network access. If `session_read` is revoked, inline suggestions
 and → completion are disabled; if `input` or `agent` is revoked, only
-→ completion is disabled. The picker and partial `/agent` selection keep
-working.
+→ completion is disabled. The picker, partial `/agent` selection, `/agent-new`
+and the repeat shortcut keep working.
 
 No custom loader or agent directory configuration is required.
 
@@ -159,8 +159,7 @@ matches first, then name prefixes, then substrings (case-insensitive). Look for 
 | `/agent product-manager` | Open a new session directly with product-manager |
 | `/agent rev` | Open a unique partial match directly; ambiguous queries open a pre-filtered ranked picker |
 | `/agent default` | Open a normal Maki session |
-| Ctrl+n (`<C-n>`) | Repeat the focused session's agent; a native session opens the picker (can be toggled in Settings) |
-| `/agent-new` | Same repeat action as the shortcut, always available |
+| `/agent-new` | Repeat the focused session's agent; a native session opens the picker (same action as Ctrl+n) |
 
 | Key | Action |
 | --- | --- |
@@ -207,7 +206,8 @@ the same errors as `/agent <name>` and create no session; the existing
 conversation is never modified.
 
 - Ctrl+n works in normal and insert mode with any draft, because a chord does
-  not type text. If it conflicts with your own binding, disable it in Settings.
+  not type text. If it conflicts with your own binding or terminal wrapper,
+  disable it in Settings and use `/agent-new` instead.
 - Open `/agent` and press Shift+Tab to open Settings; Escape returns to the
   picker with the search and selection unchanged. The Settings screen groups
   settings into sections, shows each value on its own row, describes the
@@ -373,14 +373,16 @@ capabilities for those use cases.
 
 **How do I uninstall?** Remove the package declaration from the global
 `init.lua`, reload Maki, and run `/packdel maki-agents` to remove the inactive
-package. Local preferences and agent definitions are separate; remove them
-only if you no longer want them.
+package. Local preferences (`agent-models.json`), plugin settings
+(`agent-settings.json`) and agent definitions are separate; remove them only if
+you no longer want them.
 
 ## Project status
 
 The plugin is pre-1.0. Automated tests cover the parser, discovery, preferences,
-session snapshots and picker behavior using a fake Maki host. They do not prove
-native TUI, provider or permission compatibility. Full live validation remains
+plugin settings, the repeat-agent shortcut and command, session snapshots and
+picker behavior using a fake Maki host. They do not prove native TUI, provider
+or permission compatibility. Full live validation remains
 open; see the [validation status](docs/validation.md) and
 [interactive smoke procedure](docs/agent-smoke-test.md).
 
