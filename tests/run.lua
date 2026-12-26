@@ -1408,7 +1408,7 @@ test("picker S-Tab settings preserves query and selection", function()
   -- Footer advertises the settings entry.
   local found = false
   for _, item in ipairs(opts.footer or {}) do
-    if item[1] == "S-Tab" and item[2] == "settings" then found = true end
+    if item[1] == "Shift+Tab" and item[2] == "settings" then found = true end
   end
   assert(found)
 end)

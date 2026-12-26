@@ -106,7 +106,7 @@ function M.open(host, agents, errors, locations, on_select, on_configure, opts)
     else
         footers = { { "↑/↓", "move" }, { "Enter", "open" }, { "Esc", "close" } }
     end
-    if shortcut then footers[#footers + 1] = { "S-Tab", "settings" } end
+    if shortcut then footers[#footers + 1] = { "Shift+Tab", "settings" } end
     local SETTINGS_FOOTER = {
         { "↑/↓", "move" }, { "Enter", "toggle" }, { "Esc", "back" },
     }
