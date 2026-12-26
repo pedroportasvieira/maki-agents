@@ -86,9 +86,10 @@ enabled; record the Maki version and exact package revision.
     separate status area. Press Enter to disable the shortcut; confirm the
     binding disappears and `agent-settings.json` contains
     `{"repeat_agent": false}`. Press Enter again to enable it; confirm the
-    binding applies immediately and the file is `{}`. Confirm picker query and
-    selection survive returning with Escape, and that `agent-models.json` is
-    unchanged.
+    binding applies immediately and the file is `{}`. Disable it again and run
+    `/agent-new`; it must still open a new session for the focused agent.
+    Confirm picker query and selection survive returning with Escape, and that
+    `agent-models.json` is unchanged.
 12. Restore the original preference file if backed up, or remove only the
    temporary preference file created for this test. Delete the temporary
    test definition. Do not remove unrelated configuration or session data.

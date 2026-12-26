@@ -1520,6 +1520,30 @@ test("repeat agent opens the agent of each focused session; native opens picker"
   end)
 end)
 
+test("agent-new command repeats focused agent even when shortcut is disabled", function()
+  local h, files, directories, sessions, _, f = setup_host({
+    json = settings_json({ ['{"repeat_agent":false}'] = { repeat_agent = false } }),
+  })
+  directories["/home/test/.agents/agents"] = { { "reviewer.md", "file" } }
+  files["/home/test/.agents/agents/reviewer.md"] = "R"
+  files["/config/agent-settings.json"] = '{"repeat_agent":false}'
+  with_maki(h, function()
+    assert(f.commands["/agent-new"])
+    equal(h.keymap.handlers["i|<C-n>"], nil)
+    f.commands["/agent"].handler({ fargs = { "reviewer" } })
+    equal(#sessions, 1)
+    local sid
+    for id in pairs(f.statuses) do
+      if State.load(h, id) then sid = id end
+    end
+    assert(sid)
+    h.current_session = sid
+    f.commands["/agent-new"].handler({ fargs = {} })
+    equal(#sessions, 2)
+    equal(sessions[2].title, "Agent: reviewer")
+  end)
+end)
+
 test("repeat agent errors: removed partial name, corrupted snapshot, invalid preferences", function()
   local h, files, directories, sessions, events, f = setup_host()
   directories["/home/test/.agents/agents"] = {

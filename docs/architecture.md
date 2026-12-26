@@ -21,7 +21,7 @@ storage.
 | matcher | Rank catalogue names by literal case-insensitive substring (exact, prefix, substring) |
 | picker | Size, filter and navigate a compact local list using Maki UI |
 | completion | Parse `/agent <query>` drafts, draw dimmed input marks and accept a single suggestion with Right; cached catalogue discovery per mode entry |
-| maki_agents | Register commands, prompt hint, focus and input events |
+| maki_agents | Register `/agent` and `/agent-new` commands, prompt hint, focus and input events |
 
 Definitions are ordinary text parsed with the native YAML decoder.
 Local preferences use the native JSON decoder and JSON Schema validator,
@@ -80,7 +80,8 @@ new-session key inside Maki's pickers, which take keys first) and is forwarded
 by terminal multiplexers such as TuiOS, which capture Alt+n. A chord does not
 type text, so it acts with any draft and needs no draft check, timer or
 temporary second-key binding. The second key is fixed; arbitrary multi-key
-sequences are out of scope.
+sequences are out of scope. The same action is registered as `/agent-new` so
+users who cannot use the chord can still repeat the focused agent's session.
 
 The repeat action reads the focused session id with `maki.session.current()`,
 loads its persona snapshot, and then resolves the agent. A native session

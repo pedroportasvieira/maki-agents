@@ -144,6 +144,11 @@ function M.setup(opts)
             choose(command.fargs[1] or "")
         end,
     })
+    maki.api.register_command({
+        name = "/agent-new",
+        description = "Start a new conversation with the focused session's agent",
+        handler = function() repeat_agent() end,
+    })
     Completion.attach(maki, function()
         -- Quiet discovery: suggestions do not log or report root status.
         local _, ordered = Catalog.discover(maki.fs, maki.yaml.decode, Paths.roots(maki, opts))

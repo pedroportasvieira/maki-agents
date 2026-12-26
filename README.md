@@ -160,6 +160,7 @@ matches first, then name prefixes, then substrings (case-insensitive). Look for 
 | `/agent rev` | Open a unique partial match directly; ambiguous queries open a pre-filtered ranked picker |
 | `/agent default` | Open a normal Maki session |
 | Ctrl+n (`<C-n>`) | Repeat the focused session's agent; a native session opens the picker (can be toggled in Settings) |
+| `/agent-new` | Same repeat action as the shortcut, always available |
 
 | Key | Action |
 | --- | --- |
