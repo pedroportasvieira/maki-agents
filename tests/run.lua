@@ -40,12 +40,60 @@ test("native skill names are hints only", function()
     assert(prompt:find("review", 1, true)); assert(prompt:find(a.path, 1, true))
 end)
 
+local function fake_keymap()
+    local keymap = {
+        handlers = {},
+        reservations = {}, -- mode .. "|" .. lhs -> owner plugin
+    }
+    function keymap.normalize(lhs)
+        if type(lhs) ~= "string" or lhs == "" then return nil, "invalid key" end
+        local aliases = {
+            ["<Enter>"] = "<CR>", ["<Return>"] = "<CR>", ["<Escape>"] = "<Esc>",
+            ["<Backspace>"] = "<BS>", [" "] = "<Space>",
+        }
+        if aliases[lhs] then return aliases[lhs] end
+        if #lhs == 1 then return lhs end
+        if lhs:match("^<C%-%u>$") then return "<C-" .. lhs:sub(4,4):lower() .. ">" end
+        if lhs:match("^<C%-%a>$") or lhs:match("^<C%-%p>$") then return lhs end
+        if lhs:match("^<F%d+>$") then return lhs end
+        if lhs == "<Space>" or lhs == "<CR>" or lhs == "<Esc>" or lhs == "<BS>"
+            or lhs == "<Tab>" or lhs == "<S-Tab>" or lhs == "<Paste>"
+            or lhs == "<Right>" or lhs == "<Up>" or lhs == "<Down>" or lhs == "<Left>"
+            or lhs == "<Home>" or lhs == "<End>" or lhs == "<Del>" or lhs == "<Insert>" then
+            return lhs
+        end
+        if lhs:match("^<M%-.+>$") or lhs:match("^<C%-M%-.+>$") then return lhs end
+        return nil, "invalid key: " .. tostring(lhs)
+    end
+    function keymap.set(mode, lhs, rhs, opts)
+        opts = opts or {}
+        local modes = type(mode) == "table" and mode or { mode }
+        local key0 = modes[1] .. "|" .. lhs
+        local owner = keymap.reservations[key0]
+        if opts.unique and owner then
+            error("key already bound by " .. owner)
+        end
+        for _, m in ipairs(modes) do
+            keymap.handlers[m .. "|" .. lhs] = rhs
+        end
+    end
+    function keymap.del(mode, lhs)
+        local modes = type(mode) == "table" and mode or { mode }
+        for _, m in ipairs(modes) do
+            keymap.handlers[m .. "|" .. lhs] = nil
+        end
+    end
+    return keymap
+end
+
 local fake_count = 0
 local function fake()
     fake_count = fake_count + 1
     local prefix = "s" .. fake_count .. "-"
     local files, directories, sessions, events = {}, {}, {}, {}
-    local host = {
+    local timers = {}
+    local host
+    host = {
         fs = {
             joinpath = function(...) return table.concat({...}, "/") end,
             dir = function(path) return directories[path] end,
@@ -68,10 +116,21 @@ local function fake()
             end,
             focus = function(id) events[#events+1] = "focus:" .. id; return true end,
             delete = function(id) events[#events+1] = "delete:" .. id; return true end,
+            current = function() return host.current_session end,
         },
-        log = { warn = function() end, error = function() end },
-        keymap = { set = function() end },
+        log = {
+            warn = function() end, error = function() end,
+            info = function() end, debug = function() end,
+        },
+        keymap = fake_keymap(),
+        defer_fn = function(fn, ms)
+            local timer = { stopped = false }
+            timer.stop = function() timer.stopped = true end
+            timers[#timers+1] = { fn = fn, ms = ms, timer = timer }
+            return timer
+        end,
     }
+    host.timers = timers
     return host, files, directories, sessions, events
 end
 
@@ -864,8 +923,7 @@ test("command resolves unique partial, ambiguous opens picker, unknown flashes",
         register_prompt_hint=function() end,
         create_autocmd=function(ev, spec) autocmds[ev] = spec.callback; return ev end,
     }
-    local keys = {}
-    h.keymap = { set=function(mode, lhs) keys[#keys+1] = mode .. lhs end }
+    h.keymap = fake_keymap()
     h.ui = {
         status_segment=function() end,
         input_decorate=function() return { version = 1 } end,
@@ -902,7 +960,8 @@ test("command resolves unique partial, ambiguous opens picker, unknown flashes",
         commands["/agent"].handler({fargs={"a","b"}})
         assert(flashes[#flashes]:find("Usage", 1, true))
         assert(autocmds["InputChanged"] and autocmds["ModeChanged"])
-        equal(table.concat(keys, ","), "i<Right>")
+        assert(h.keymap.handlers["i|<Right>"])
+        assert(h.keymap.handlers["i|<Space>"] and h.keymap.handlers["n|<Space>"])
     end)
     _G.maki = nil
     package.loaded["maki_agents"] = nil
@@ -1082,6 +1141,483 @@ test("completion accept keys edit the input or fall back", function()
     h.ui.input_edit = function() error("permission denied: 'input' not granted") end
     press("<Right>", "/agent deve", 11); equal(falls, 8)
     equal(#calls, 0)
+end)
+
+local Settings = require("maki_agents.settings")
+local Shortcut = require("maki_agents.shortcut")
+local SettingsPicker = require("maki_agents.settings_picker")
+
+local function settings_json(map)
+  map = map or {}
+  return {
+    decode = function(text)
+      local value = map[text]
+      if value == nil then return nil, "invalid JSON" end
+      return value
+    end,
+    encode = function(value)
+      if value.leader then return '{"leader":"' .. value.leader .. '"}\n' end
+      return "{}\n"
+    end,
+    schema_validator = function()
+      return { validate = function(_, value)
+        if type(value) ~= "table" then return { "root must be object" } end
+        for key, item in pairs(value) do
+          if key ~= "leader" then return { "unknown field" } end
+          if type(item) ~= "string" then return { "leader must be string" } end
+        end
+      end }
+    end,
+  }
+end
+
+local function leader_host(opts)
+  opts = opts or {}
+  local h, files, directories, sessions, events = fake()
+  h.env = { config_dir = function() return "/config" end }
+  h.json = opts.json or settings_json({})
+  h.log_msgs = {}
+  h.log.warn = function(msg) h.log_msgs[#h.log_msgs + 1] = { "warn", msg } end
+  h.log.error = function(msg) h.log_msgs[#h.log_msgs + 1] = { "error", msg } end
+  h.mode_now = opts.mode or "n"
+  h.fn = { mode = function() return h.mode_now end }
+  return h, files, directories, sessions, events
+end
+
+local function press(keymap, mode, lhs, opts)
+  opts = opts or {}
+  local falls = 0
+  local ev = {
+    key = lhs,
+    input = opts.input,
+    fallback = function() falls = falls + 1; return true end,
+  }
+  local handler = keymap.handlers[mode .. "|" .. lhs]
+  assert(handler, "missing binding for " .. mode .. "|" .. lhs)
+  handler(ev)
+  return falls
+end
+
+test("settings validation permits punctuation, space, chords and function keys", function()
+  local h = leader_host()
+  for _, key in ipairs({ "<Space>", ",", "<C-g>", "<M-x>", "<F2>", "<C-M-x>" }) do
+    local canon, err = Settings.validate_leader(h, key)
+    assert(canon, err)
+  end
+  for _, key in ipairs({ "<C-c>", "<C-z>", "<Paste>", "<Esc>", "<CR>", "<BS>", "<Right>",
+      "a", "7", "/", "!", "n", "é", "<S-Tab>", "<Tab>", "<Up>", "<F25>" }) do
+    local canon = Settings.validate_leader(h, key)
+    equal(canon, nil)
+  end
+end)
+
+test("settings load absent, valid, invalid; save writes independently", function()
+  local h, files = leader_host()
+  local value, err = Settings.load(h)
+  equal(value.leader, "<Space>"); equal(err, nil)
+  -- agent-models.json is untouched by settings writes.
+  files["/config/agent-models.json"] = '{"reviewer":{"model":"provider/x"}}'
+  h.json = settings_json({ ['{"leader":"<C-g>"}'] = { leader = "<C-g>" } })
+  files["/config/agent-settings.json"] = '{"leader":"<C-g>"}'
+  value = assert(Settings.load(h))
+  equal(value.leader, "<C-g>")
+  local saved = assert(Settings.save(h, "<C-g>"))
+  equal(saved, "<C-g>")
+  assert(files["/config/agent-settings.json"]:find("<C-g>", 1, true))
+  equal(files["/config/agent-models.json"], '{"reviewer":{"model":"provider/x"}}')
+  saved = assert(Settings.save(h, nil))
+  equal(saved, "<Space>")
+  equal(files["/config/agent-settings.json"], "{}\n")
+  equal(files["/config/agent-models.json"], '{"reviewer":{"model":"provider/x"}}')
+end)
+
+test("settings reject invalid files and unknown fields with defaults", function()
+  local h, files = leader_host()
+  files["/config/agent-settings.json"] = "bad"
+  local value, err = Settings.load(h)
+  equal(value.leader, "<Space>")
+  assert(err:find("/config/agent-settings.json", 1, true))
+  local cases = {
+    { ["{}"] = {} },
+    { ['{"leader":3}'] = { leader = 3 } },
+    { ['{"extra":true}'] = { extra = true } },
+    { ['{"leader":"<C-c>"}'] = { leader = "<C-c>" } },
+    { ['{"leader":"x"}'] = { leader = "x" } },
+  }
+  for i = 1, #cases do
+    local text, value_table = next(cases[i])
+    local json = settings_json({ [text] = value_table })
+    local parsed = Settings.parse(text, json, h)
+    if text == "{}" then
+      equal(parsed.leader, "<Space>")
+    else
+      equal(parsed, nil)
+    end
+  end
+end)
+
+test("shortcut leader then n repeats only with unchanged empty draft", function()
+  local h = leader_host()
+  local actions = 0
+  local c = Shortcut.attach(h, function() actions = actions + 1 end)
+  equal(c.leader, "<Space>"); equal(c.error, nil)
+  assert(h.keymap.handlers["i|<Space>"] and h.keymap.handlers["n|<Space>"])
+  h.mode_now = "i"
+  -- Empty draft: first Space is consumed and arms the temporary n binding.
+  local falls = press(h.keymap, "i", "<Space>", { input = { text = "" } })
+  equal(falls, 0); equal(actions, 0)
+  assert(h.keymap.handlers["i|n"], "temporary n binding missing")
+  equal(h.timers[#h.timers].ms, 1000)
+  falls = press(h.keymap, "i", "n", { input = { text = "" } })
+  equal(falls, 0); equal(actions, 1)
+  equal(h.keymap.handlers["i|n"], nil)
+  -- Filled draft: Space falls back natively, no pending state.
+  falls = press(h.keymap, "i", "<Space>", { input = { text = "hello" } })
+  equal(falls, 1); equal(actions, 1)
+  equal(h.keymap.handlers["i|n"], nil)
+  -- Draft changed after leader: n falls back, action not run.
+  falls = press(h.keymap, "i", "<Space>", { input = { text = "" } })
+  equal(falls, 0)
+  falls = press(h.keymap, "i", "n", { input = { text = "changed" } })
+  equal(falls, 1); equal(actions, 1)
+  -- Timeout removes the temporary binding.
+  press(h.keymap, "i", "<Space>", { input = { text = "" } })
+  assert(h.keymap.handlers["i|n"])
+  local timer = h.timers[#h.timers]
+  timer.fn()
+  equal(h.keymap.handlers["i|n"], nil)
+  -- Second leader cancels pending and falls back.
+  press(h.keymap, "i", "<Space>", { input = { text = "" } })
+  falls = press(h.keymap, "i", "<Space>", { input = { text = "" } })
+  equal(falls, 1); equal(actions, 1)
+  equal(h.keymap.handlers["i|n"], nil)
+  -- Normal mode allows a non-empty draft.
+  h.mode_now = "n"
+  falls = press(h.keymap, "n", "<Space>", { input = { text = "draft" } })
+  equal(falls, 0)
+  falls = press(h.keymap, "n", "n", { input = { text = "draft" } })
+  equal(actions, 2)
+end)
+
+test("shortcut chord acts with a draft and rebinds in safe order", function()
+  local h, files = leader_host()
+  local actions = 0
+  local c = Shortcut.attach(h, function() actions = actions + 1 end)
+  h.mode_now = "i"
+  assert(c.set("<C-g>"))
+  equal(c.leader, "<C-g>")
+  equal(files["/config/agent-settings.json"], '{"leader":"<C-g>"}\n')
+  equal(h.keymap.handlers["i|<Space>"], nil)
+  assert(h.keymap.handlers["i|<C-g>"] and h.keymap.handlers["n|<C-g>"])
+  local falls = press(h.keymap, "i", "<C-g>", { input = { text = "working" } })
+  equal(falls, 0)
+  assert(h.keymap.handlers["i|n"])
+  falls = press(h.keymap, "i", "n", { input = { text = "working" } })
+  equal(falls, 0); equal(actions, 1)
+  -- Reset restores default.
+  assert(c.reset())
+  equal(c.leader, "<Space>")
+  equal(files["/config/agent-settings.json"], "{}\n")
+  equal(h.keymap.handlers["i|<C-g>"], nil)
+  assert(h.keymap.handlers["i|<Space>"])
+end)
+
+test("shortcut failed save keeps old binding; failed bind reports error", function()
+  local h, files = leader_host()
+  local c = Shortcut.attach(h, function() end)
+  h.fs.atomic_write = function() return nil, "disk error" end
+  local ok, err = c.set("<C-g>")
+  equal(ok, nil); assert(err:find("disk error", 1, true))
+  equal(c.leader, "<Space>")
+  equal(h.keymap.handlers["i|<C-g>"], nil)
+  assert(h.keymap.handlers["i|<Space>"])
+  -- Startup bind failure is recorded and does not raise.
+  local h2 = leader_host()
+  local original_set = h2.keymap.set
+  h2.keymap.set = function(mode, lhs, ...)
+    if type(mode) == "table" or lhs == "<Space>" then
+      error("permission denied: 'session_read' not granted")
+    end
+    return original_set(mode, lhs, ...)
+  end
+  local c2 = Shortcut.attach(h2, function() end)
+  assert(c2.error)
+  local logged = false
+  for _, item in ipairs(h2.log_msgs) do
+    if item[1] == "error" and item[2]:find("session_read", 1, true) then logged = true end
+  end
+  assert(logged)
+  -- Settings view shows the error.
+  local lines = SettingsPicker.lines(SettingsPicker.begin(h2, c2), 80, 20,
+    function(text, width) return text:sub(1, width) end)
+  local text = rendered(lines)
+  assert(text:find("Error:", 1, true))
+end)
+
+test("shortcut conflict warns with owner and keeps binding active", function()
+  local h, files = leader_host()
+  local c = Shortcut.attach(h, function() end)
+  h.keymap.reservations["n|<C-g>"] = "other-plugin"
+  assert(c.set("<C-g>"))
+  assert(c.warning and c.warning:find("other-plugin", 1, true))
+  assert(h.keymap.handlers["i|<C-g>"] and h.keymap.handlers["n|<C-g>"])
+  local warned = false
+  for _, item in ipairs(h.log_msgs) do
+    if item[1] == "warn" and item[2]:find("other-plugin", 1, true) then warned = true end
+  end
+  assert(warned)
+  -- Native-documented shortcut also warns only.
+  assert(c.set("<C-f>"))
+  assert(c.warning and c.warning:find("native", 1, true))
+  assert(h.keymap.handlers["i|<C-f>"] and h.keymap.handlers["n|<C-f>"])
+end)
+
+test("settings picker captures, cancels, rejects and resets", function()
+  local h, files = leader_host()
+  local c = Shortcut.attach(h, function() end)
+  local editor = SettingsPicker.begin(h, c)
+  local function render()
+    return rendered(SettingsPicker.lines(editor, 80, 20,
+      function(text, width) return text:sub(1, width) end))
+  end
+  assert(render():find("Repeat agent shortcut: <Space> then n (default)", 1, true))
+  assert(render():find("empty draft only", 1, true))
+  equal(SettingsPicker.event(h, editor, { type = "key", key = "<CR>" }), nil)
+  equal(editor.stage, "capture")
+  -- Esc cancels capture without saving or rebinding.
+  SettingsPicker.event(h, editor, { type = "key", key = "<Esc>" })
+  equal(editor.stage, "list")
+  equal(files["/config/agent-settings.json"], nil)
+  equal(c.leader, "<Space>")
+  -- Paste and rejected key show a notice, stay capturing, no save.
+  SettingsPicker.event(h, editor, { type = "key", key = "<CR>" })
+  SettingsPicker.event(h, editor, { type = "paste", text = "x" })
+  assert(editor.notice:find("Paste", 1, true)); equal(editor.stage, "capture")
+  SettingsPicker.event(h, editor, { type = "key", key = "a" })
+  assert(editor.notice:find("Cannot use", 1, true)); equal(editor.stage, "capture")
+  equal(files["/config/agent-settings.json"], nil)
+  SettingsPicker.event(h, editor, { type = "key", key = "<C-g>" })
+  equal(editor.stage, "list"); equal(c.leader, "<C-g>")
+  assert(render():find("<C-g> then n", 1, true))
+  assert(render():find("any draft", 1, true))
+  assert(not render():find("(default)", 1, true))
+  -- Reset via r.
+  SettingsPicker.event(h, editor, { type = "key", key = "r" })
+  equal(c.leader, "<Space>")
+  equal(files["/config/agent-settings.json"], "{}\n")
+  assert(render():find("(default)", 1, true))
+  equal(SettingsPicker.event(h, editor, { type = "key", key = "<Esc>" }), "close")
+end)
+
+test("picker S-Tab settings preserves query and selection", function()
+  local host, info = picker_host({ "<S-Tab>", "<Esc>", "<CR>" })
+  host.env = { config_dir = function() return "/config" end }
+  host.fs = {
+    joinpath = function(...) return table.concat({ ... }, "/") end,
+    metadata = function() end,
+  }
+  host.json = settings_json({})
+  host.keymap = fake_keymap()
+  local c = Shortcut.attach(host, function() end)
+  local selected
+  local a = plain(); a.scope = "user"
+  Picker.open(host, { a }, {}, {}, function(agent) selected = agent.name end, nil,
+    { query = "rev", shortcut = c })
+  equal(selected, "reviewer")
+  local closed, rows, opts = info()
+  equal(closed, true)
+  -- Footer advertises the settings entry.
+  local found = false
+  for _, item in ipairs(opts.footer or {}) do
+    if item[1] == "S-Tab" and item[2] == "settings" then found = true end
+  end
+  assert(found)
+end)
+
+test("picker S-Tab settings works with an empty catalogue", function()
+  local host, info = picker_host({ "<S-Tab>", "<Esc>", "<Esc>" })
+  host.env = { config_dir = function() return "/config" end }
+  host.fs = {
+    joinpath = function(...) return table.concat({ ... }, "/") end,
+    metadata = function() end,
+  }
+  host.json = settings_json({})
+  host.keymap = fake_keymap()
+  local c = Shortcut.attach(host, function() end)
+  Picker.open(host, {}, {}, {}, function() error("must not select") end, nil,
+    { shortcut = c })
+  local closed, rows = info()
+  equal(closed, true)
+end)
+
+local function setup_host(opts)
+  opts = opts or {}
+  local h, files, directories, sessions, events = fake()
+  local commands, flashes, statuses, opens = {}, {}, {}, {}
+  h.env = { config_dir = function() return opts.config or "/config" end }
+  h.uv = { cwd = function() return "/product" end, os_homedir = function() return "/home/test" end }
+  h.fs.root = function() return "/product" end
+  h.fs.normalize = function(path) return path end
+  h.yaml = { decode = decode }
+  if opts.json then h.json = opts.json end
+  h.mode_now = opts.mode or "i"
+  h.fn = { mode = function() return h.mode_now end }
+  h.api = {
+    register_command = function(spec) commands[spec.name] = spec end,
+    register_prompt_hint = function() end,
+    create_autocmd = function() end,
+  }
+  h.ui = {
+    status_segment = function(spec) if spec.session then statuses[spec.session] = spec end end,
+    flash = function(msg) flashes[#flashes + 1] = msg end,
+    input_decorate = function() return { version = 1 } end,
+    display_width = function(text) return #text end,
+    truncate_text = function(text, width) return { head = text:sub(1, width), tail = text:sub(width + 1) } end,
+    terminal_size = function() return { cols = 160, rows = 50 } end,
+    buf = function() return { set_lines = function() end } end,
+    open_win = function(_, options)
+      opens[#opens + 1] = options
+      return { recv = function() return nil end, close = function() end, width = 80, height = 10 }
+    end,
+  }
+  h.async = { spawn = function(fn) fn() end }
+  return h, files, directories, sessions, events,
+    { commands = commands, flashes = flashes, statuses = statuses, opens = opens }
+end
+
+local function with_maki(h, fn)
+  _G.maki = h
+  local ok, err = pcall(function()
+    package.loaded["maki_agents"] = nil
+    require("maki_agents").setup()
+    fn()
+  end)
+  _G.maki = nil
+  package.loaded["maki_agents"] = nil
+  assert(ok, err)
+end
+
+local function session_with_status(statuses, text)
+  for id, segment in pairs(statuses) do
+    if segment.text == text then return id end
+  end
+end
+
+test("repeat agent opens the agent of each focused session; native opens picker", function()
+  local h, files, directories, sessions, events, f = setup_host()
+  directories["/home/test/.agents/agents"] = { { "reviewer.md", "file" }, { "researcher.md", "file" } }
+  files["/home/test/.agents/agents/reviewer.md"] = "R"
+  files["/home/test/.agents/agents/researcher.md"] = "S"
+  with_maki(h, function()
+    f.commands["/agent"].handler({ fargs = { "reviewer" } })
+    f.commands["/agent"].handler({ fargs = { "researcher" } })
+    equal(#sessions, 2)
+    local reviewer_sid, researcher_sid
+    for id in pairs(f.statuses) do
+      local record = State.load(h, id)
+      if record and record.name == "reviewer" then reviewer_sid = id end
+      if record and record.name == "researcher" then researcher_sid = id end
+    end
+    assert(reviewer_sid and researcher_sid)
+    h.current_session = reviewer_sid
+    press(h.keymap, "i", "<Space>", { input = { text = "" } })
+    press(h.keymap, "i", "n", { input = { text = "" } })
+    equal(#sessions, 3); equal(sessions[3].title, "Agent: reviewer")
+    h.current_session = researcher_sid
+    press(h.keymap, "i", "<Space>", { input = { text = "" } })
+    press(h.keymap, "i", "n", { input = { text = "" } })
+    equal(#sessions, 4); equal(sessions[4].title, "Agent: researcher")
+    -- Native session has no snapshot: it opens the picker, creating no session.
+    f.commands["/agent"].handler({ fargs = { "default" } })
+    equal(#sessions, 5)
+    local native_sid
+    for id in pairs(f.statuses) do
+      if not State.load(h, id) then native_sid = id end
+    end
+    assert(native_sid)
+    h.current_session = native_sid
+    press(h.keymap, "i", "<Space>", { input = { text = "" } })
+    press(h.keymap, "i", "n", { input = { text = "" } })
+    equal(#sessions, 5)
+    equal(#f.opens, 1)
+    equal(f.opens[1].title, "Agents")
+  end)
+end)
+
+test("repeat agent errors: removed partial name, corrupted snapshot, invalid preferences", function()
+  local h, files, directories, sessions, events, f = setup_host()
+  directories["/home/test/.agents/agents"] = {
+    { "review.md", "file" }, { "reviewer.md", "file" }, { "researcher.md", "file" },
+  }
+  files["/home/test/.agents/agents/review.md"] = "REVIEW"
+  files["/home/test/.agents/agents/reviewer.md"] = "REVIEWER"
+  files["/home/test/.agents/agents/researcher.md"] = "RESEARCHER"
+  with_maki(h, function()
+    f.commands["/agent"].handler({ fargs = { "review" } })
+    equal(#sessions, 1)
+    local sid = session_with_status(f.statuses, "agent:review")
+    assert(sid)
+    -- Remove review; reviewer remains but must not match by partial name.
+    files["/home/test/.agents/agents/review.md"] = nil
+    directories["/home/test/.agents/agents"] = {
+      { "reviewer.md", "file" }, { "researcher.md", "file" },
+    }
+    h.current_session = sid
+    press(h.keymap, "i", "<Space>", { input = { text = "" } })
+    press(h.keymap, "i", "n", { input = { text = "" } })
+    equal(#sessions, 1)
+    assert(f.flashes[#f.flashes]:find("Unknown or invalid agent: review", 1, true))
+    -- Corrupted snapshot.
+    local state_path = "/state/" .. sid .. "/primary-agent-v1"
+    files[state_path] = "broken"
+    press(h.keymap, "i", "<Space>", { input = { text = "" } })
+    press(h.keymap, "i", "n", { input = { text = "" } })
+    equal(#sessions, 1)
+    assert(f.flashes[#f.flashes]:find("Invalid agent state", 1, true))
+    files[state_path] = "review\nREVIEW"
+    -- Invalid preferences.
+    files["/config/agent-models.json"] = "bad"
+    h.json = fake_json(function() return nil, "invalid JSON" end)
+    press(h.keymap, "i", "<Space>", { input = { text = "" } })
+    press(h.keymap, "i", "n", { input = { text = "" } })
+    equal(#sessions, 1)
+    assert(f.flashes[#f.flashes]:find("Invalid agent model preferences", 1, true))
+  end)
+end)
+
+test("setup startup with invalid settings or failed leader bind keeps /agent working", function()
+  local h, files, directories, sessions, events, f = setup_host({
+    json = settings_json({}),
+  })
+  directories["/home/test/.agents/agents"] = { { "reviewer.md", "file" } }
+  files["/home/test/.agents/agents/reviewer.md"] = "R"
+  files["/config/agent-settings.json"] = "bad"
+  local warned = false
+  h.log.warn = function(msg) if msg:find("agent-settings.json", 1, true) then warned = true end end
+  with_maki(h, function()
+    assert(warned)
+    assert(h.keymap.handlers["i|<Space>"])
+    f.commands["/agent"].handler({ fargs = { "reviewer" } })
+    equal(#sessions, 1)
+  end)
+  -- Revoked session_read makes the leader bind fail; /agent still works.
+  local h2, files2, directories2, sessions2, _, f2 = setup_host()
+  directories2["/home/test/.agents/agents"] = { { "reviewer.md", "file" } }
+  files2["/home/test/.agents/agents/reviewer.md"] = "R"
+  local original_set = h2.keymap.set
+  h2.keymap.set = function(mode, lhs, ...)
+    if type(mode) == "table" or lhs == "<Space>" then
+      error("permission denied: 'session_read' not granted")
+    end
+    return original_set(mode, lhs, ...)
+  end
+  local logged = false
+  h2.log.error = function(msg) if msg:find("session_read", 1, true) then logged = true end end
+  with_maki(h2, function()
+    assert(logged)
+    f2.commands["/agent"].handler({ fargs = { "reviewer" } })
+    equal(#sessions2, 1)
+  end)
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))

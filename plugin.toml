@@ -7,7 +7,8 @@ fs_read = true
 fs_write = true
 session_write = true
 session_settings = false
-# Only for inline /agent draft suggestions; drafts never stored or sent.
+# Inline /agent draft suggestions and checking that the chat input draft is
+# empty before a typing leader shortcut acts; drafts never stored or sent.
 session_read = true
 # Right accepts an /agent suggestion via input_edit, which Maki gates on
 # input + agent + session_write + session_read. No model calls are made.

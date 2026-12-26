@@ -76,7 +76,19 @@ enabled; record the Maki version and exact package revision.
     arguments and press Enter; multi-tab changes keep independent state. Revoke
     `session_read` and confirm only suggestions disappear. With many agents,
     confirm typing remains responsive and no filesystem scan runs per key.
-11. Restore the original preference file if backed up, or remove only the
+11. Repeat-agent shortcut: in a disposable config without `agent-settings.json`,
+    press Space then `n` in a blank draft of a session started with
+    `smoke-researcher`; a new session with the same agent and status opens.
+    In a native session the same sequence opens the agent picker. Confirm a
+    filled draft types a normal space, that `Space Space` enters one space, and
+    that a chord leader (for example `<C-g>`) acts with a draft. Use two panes
+    with different agents to confirm each repeats its own. Check timeout and a
+    double leader. Then open `/agent`, press Shift+Tab, capture a new leader,
+    verify it applies immediately, press `r` to reset, cancel capture with
+    Escape, try a rejected key (for example `a`) and paste, and confirm the
+    picker query and selection survive returning with Escape. Record the saved
+    `agent-settings.json` and confirm `agent-models.json` is unchanged.
+12. Restore the original preference file if backed up, or remove only the
    temporary preference file created for this test. Delete the temporary
    test definition. Do not remove unrelated configuration or session data.
 

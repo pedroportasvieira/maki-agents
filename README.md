@@ -36,6 +36,9 @@ switch roles by opening a new chat without repurposing the existing one.
   Ambiguous queries open the picker pre-filtered and ranked.
 - **Per-agent model and reasoning** — choose available models in the picker;
   preferences are saved locally, separately from your personas.
+- **Repeat agent shortcut** — press the leader (Space by default) then `n` to
+  start another conversation with the focused session's agent. Native sessions
+  open the picker instead. The leader is configurable in Settings.
 - **Portable definitions** — use ordinary Markdown, optional YAML frontmatter,
   shared global or project folders, and Maki-specific overrides.
 - **Native sessions** — each chat has its own saved persona and an active-agent
@@ -83,8 +86,10 @@ maki.pack.add({
 Restart Maki and review the package installation and permission prompts.
 The plugin requests filesystem read/write, session creation, session read,
 input and agent permissions. Session read is used only to read the chat input
-draft while it starts with `/agent ` to draw inline suggestions; drafts are not
-stored or sent. Input and agent are required by Maki to edit the chat input;
+draft while it starts with `/agent ` to draw inline suggestions, and to check
+that the draft is empty before a typing leader key starts the repeat shortcut;
+drafts are not stored or sent. Input and agent are required by Maki to edit
+the chat input;
 they are used only when → accepts a single `/agent` suggestion. The
 plugin never submits input or calls a model. It does not request shell
 execution or network access. If `session_read` is revoked, inline suggestions
@@ -155,6 +160,7 @@ matches first, then name prefixes, then substrings (case-insensitive). Look for 
 | `/agent product-manager` | Open a new session directly with product-manager |
 | `/agent rev` | Open a unique partial match directly; ambiguous queries open a pre-filtered ranked picker |
 | `/agent default` | Open a normal Maki session |
+| Leader then `n` | Repeat the focused session's agent; a native session opens the picker (default leader `<Space>`) |
 
 | Key | Action |
 | --- | --- |
@@ -163,6 +169,7 @@ matches first, then name prefixes, then substrings (case-insensitive). Look for 
 | Home / End | Jump to first / last item |
 | Enter | Open the selected agent |
 | Tab | Configure the selected custom agent |
+| Shift+Tab | Open Settings (repeat-agent shortcut) |
 | Backspace / Ctrl+U | Edit / clear search |
 | Esc | Close or cancel |
 
@@ -189,6 +196,43 @@ the plugin can show its native choices; for other models it presents requested
 effort names that Maki resolves when the new session opens. Models known not to
 support thinking skip that step. Check the effective native model and reasoning
 in the new session; Maki may fall back if a requested model is unavailable.
+
+### Repeat the current agent (shortcut and Settings)
+
+Press the leader key then `n` to open a new, blank session using the focused
+session's agent, with the same prompt, model/thinking preferences and status
+indicator as `/agent <name>`. A native session without an agent opens the agent
+picker instead. Removed agents, damaged session state and invalid preferences
+report the same errors as `/agent <name>` and create no session; the existing
+conversation is never modified.
+
+- The default leader is `<Space>`. In insert mode a typing leader acts only
+  when the draft is empty; otherwise it types normally. With an empty draft the
+  first Space is used for the shortcut, and `Space Space` writes a space.
+  Chords such as `<C-g>` act even with a draft. The sequence works in normal
+  and insert mode.
+- The second key is fixed to `n`; arbitrary multi-key sequences are out of
+  scope. The sequence expires after about one second.
+- Open `/agent` and press Shift+Tab to open Settings. Select the repeat-agent
+  row and press Enter to capture a new leader key; Escape cancels capture, `r`
+  resets to the default, and Escape in the list returns to the picker with the
+  search and selection unchanged. Reserved keys, paste, letters, digits, `/`,
+  `!` and `<Right>` are rejected with a notice.
+- Conflicts with other plugins are warned with the owner name while the new
+  binding still applies. Documented native shortcuts also warn.
+
+Settings are stored atomically in `agent-settings.json` under Maki's global
+configuration directory (usually `~/.config/maki/agent-settings.json`);
+`agent-models.json` is not touched. Manual editing is optional:
+
+~~~json
+{"leader": "<C-g>"}
+~~~
+
+A missing file uses the default `<Space>`. Invalid settings fall back to the
+default with a warning in Settings and the log; an explicit capture or reset
+can replace an invalid file. Other running Maki processes see a new leader
+only after `/reload`.
 
 ### Agent definition format
 
