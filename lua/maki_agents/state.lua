@@ -30,10 +30,16 @@ function M.load(host, id)
     end
     local text, read_err = host.fs.read(path)
     if not text then return nil, read_err or "cannot read agent snapshot" end
-    local name, prompt = text:match("^([a-z0-9%-]+)\n(.+)$")
-    if not name or #name > 64 or #text > 131072 then
+    if type(text) ~= "string" or #text > 131072 then
         return nil, "invalid agent session snapshot"
     end
+    local newline = text:find("\n", 1, true)
+    local name = newline and text:sub(1, newline - 1)
+    if not name or not Manifest.valid_name(name) then
+        return nil, "invalid agent session snapshot"
+    end
+    local prompt = text:sub(newline + 1)
+    if prompt == "" then return nil, "invalid agent session snapshot" end
     return { name = name, prompt = prompt }
 end
 

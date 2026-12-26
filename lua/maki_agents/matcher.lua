@@ -19,9 +19,10 @@ end
 
 function M.resolve(items, query)
     if query == "" then return "picker", M.rank(items, "") end
+    local needle = query:lower()
     local matches = M.rank(items, query)
     for _, item in ipairs(matches) do
-        if item.name:lower() == query:lower() then return "select", matches, item end
+        if item.name:lower() == needle then return "select", matches, item end
     end
     if #matches == 1 then return "select", matches, matches[1] end
     if #matches == 0 then return "none", matches end

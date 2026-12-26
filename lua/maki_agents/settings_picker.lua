@@ -4,13 +4,21 @@ local M = {}
 
 -- Structured list: rows carry a section, label, value and description so
 -- further plugin settings can be added without changing the view.
+local function shortcut_value(shortcut)
+    if shortcut.active == nil or shortcut.active == shortcut.enabled then
+        return shortcut.enabled and "Enabled" or "Disabled"
+    end
+    if shortcut.active then return "Active (not saved)" end
+    return "Unavailable"
+end
+
 local function rows_for(shortcut)
     return {
         {
             section = "Agent shortcuts",
             key = "repeat_agent",
             label = "Repeat agent shortcut",
-            value = shortcut.enabled and "Enabled" or "Disabled",
+            value = shortcut_value(shortcut),
             description = "Start a new conversation with the focused session's agent.",
             detail = "Key: Ctrl+n in normal and insert mode. Disable if it conflicts.",
         },
@@ -80,7 +88,8 @@ local function rule_for(width)
     return string.rep("─", math.max(1, width))
 end
 
-function M.lines(editor, width, height, fit)
+function M.lines(editor, width, height, fit, ui)
+    local width_of = ui and ui.display_width or function(text) return #text end
     local shortcut = editor.shortcut
     local rows = rows_for(shortcut)
     local selected = rows[editor.index] or rows[1]
@@ -133,11 +142,10 @@ function M.lines(editor, width, height, fit)
     local reserved_details = #detail_lines + (detail_blank and 1 or 0)
     local capacity = math.max(1, rows_budget - reserved_details)
 
-    editor.offset = math.max(1, math.min(editor.offset, math.max(1, #rows - capacity + 1)))
-    if editor.index < editor.offset then editor.offset = editor.index end
-    if editor.index >= editor.offset + capacity then
-        editor.offset = editor.index - capacity + 1
-    end
+    local limit = math.max(1, #rows - capacity + 1)
+    local low = math.max(1, math.min(editor.index - capacity + 1, limit))
+    local high = math.max(1, math.min(editor.index, limit))
+    editor.offset = math.max(low, math.min(editor.offset, high))
 
     if section_count > 0 then add(selected.section or rows[1].section, "bold") end
     for i = editor.offset, math.min(#rows, editor.offset + capacity - 1) do
@@ -145,9 +153,17 @@ function M.lines(editor, width, height, fit)
         local chosen = i == editor.index
         local prefix = chosen and "› " or "  "
         local left = prefix .. row.label
-        local gap = math.max(1, width - #left - #row.value)
-        local text = left .. string.rep(" ", gap) .. row.value
-        if #left + 1 + #row.value > width then text = left .. "  " .. row.value end
+        local left_width = width_of(left)
+        local value_width = width_of(row.value)
+        local text
+        if left_width + 1 + value_width <= width then
+            text = left .. string.rep(" ", width - left_width - value_width) .. row.value
+        elseif value_width + 1 <= width then
+            local available = width - value_width - 1
+            text = (available > 0 and (fit(left, available) .. " ") or "") .. row.value
+        else
+            text = fit(row.value, width)
+        end
         add(text, chosen and "item_selected" or nil)
     end
     if detail_blank then blank() end

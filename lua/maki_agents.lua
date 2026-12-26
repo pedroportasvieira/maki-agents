@@ -17,9 +17,21 @@ function M.setup(opts)
     if initialized then return M end
     opts = opts or {}
     assert(type(opts) == "table", "maki-agents: options must be a table")
-    local dirs = opts.directories or {}
-    assert(type(dirs) == "table", "maki-agents: directories must be an array")
-    for _, path in ipairs(dirs) do assert(type(path) == "string", "invalid agent directory") end
+    local dirs = opts.directories
+    if dirs ~= nil then
+        assert(type(dirs) == "table", "maki-agents: directories must be an array")
+        local count, highest = 0, 0
+        for key in pairs(dirs) do
+            assert(type(key) == "number" and key >= 1 and key % 1 == 0,
+                "maki-agents: directories must be an array")
+            count = count + 1
+            if key > highest then highest = key end
+        end
+        assert(count == highest, "maki-agents: directories must be a dense array")
+        for i = 1, highest do
+            assert(type(dirs[i]) == "string", "invalid agent directory")
+        end
+    end
 
     local function catalog()
         local fs = maki.fs
@@ -30,7 +42,7 @@ function M.setup(opts)
             -- Do not silently use a different model when local preferences
             -- cannot be loaded. Native default remains available.
             maki.log.warn("maki-agents: " .. preference_err)
-            return nil, nil, nil, nil, preference_err
+            return nil, preference_err
         end
         Preferences.apply(ordered, profiles)
         for _, err in ipairs(errors) do maki.log.warn("maki-agents: " .. err) end
@@ -39,13 +51,20 @@ function M.setup(opts)
                 maki.log.info("maki-agents: " .. location.path .. " (" .. location.status .. ")")
             end
         end
-        return by_name, ordered, errors, locations
+        return { by_name = by_name, ordered = ordered, errors = errors, locations = locations }
     end
 
     local function update_status(id)
         if not id then return end
-        local record = State.load(maki, id)
-        if record then
+        if Session.failed(id) then
+            maki.ui.status_segment({ id = "primary-agent", session = id, text = "agent:failed" })
+            return
+        end
+        local record, load_err = State.load(maki, id)
+        if load_err then
+            maki.log.error("maki-agents: " .. tostring(load_err))
+            maki.ui.status_segment({ id = "primary-agent", session = id, text = "agent:failed" })
+        elseif record then
             maki.ui.status_segment({ id = "primary-agent", session = id, text = "agent:" .. record.name })
         else
             maki.ui.status_segment({ id = "primary-agent", session = id, remove = true })
@@ -66,33 +85,33 @@ function M.setup(opts)
     end
 
     local shortcut
-    local function open_picker(ordered, errors, locations, query)
-        Picker.open(maki, ordered, errors, locations, select_agent, function(agent, profile)
+    local function open_picker(result, query)
+        Picker.open(maki, result.ordered, result.errors, result.locations, select_agent, function(agent, profile)
             local profiles, err = Preferences.update(maki, agent.name, profile)
             if not profiles then return nil, err end
-            Preferences.apply(ordered, profiles)
+            Preferences.apply(result.ordered, profiles)
             return true
         end, { query = query, shortcut = shortcut })
     end
 
     local function choose(name)
         if name:lower() == "default" then select_agent({ name = "default" }); return end
-        local _, ordered, errors, locations, preference_err = catalog()
+        local result, preference_err = catalog()
         if preference_err then
             maki.ui.flash("Invalid agent model preferences: " .. preference_err)
             return
         end
         if name == "" then
-            open_picker(ordered, errors, locations)
+            open_picker(result)
             return
         end
         local items = { Picker.default_agent() }
-        for _, agent in ipairs(ordered) do items[#items + 1] = agent end
+        for _, agent in ipairs(result.ordered) do items[#items + 1] = agent end
         local kind, _, agent = Matcher.resolve(items, name)
         if kind == "select" then
             select_agent(agent)
         elseif kind == "picker" then
-            open_picker(ordered, errors, locations, name)
+            open_picker(result, name)
         else
             maki.ui.flash("Unknown or invalid agent: " .. name .. " (use /agent; see log)")
         end
@@ -104,6 +123,10 @@ function M.setup(opts)
             maki.ui.flash("No focused session: " .. tostring(id_err or "unavailable"))
             return
         end
+        if Session.failed(id) then
+            maki.ui.flash("Agent activation failed in the focused session")
+            return
+        end
         local record, state_err = State.load(maki, id)
         if state_err then
             maki.ui.flash("Invalid agent state: " .. tostring(state_err))
@@ -113,13 +136,13 @@ function M.setup(opts)
             choose("")
             return
         end
-        local by_name, _, _, _, pref_err = catalog()
+        local result, pref_err = catalog()
         if pref_err then
             maki.ui.flash("Invalid agent model preferences: " .. pref_err)
             return
         end
         -- Exact lookup only: a removed agent must never match a partial name.
-        local agent = by_name[record.name]
+        local agent = result.by_name[record.name]
         if agent then
             select_agent(agent)
         else

@@ -15,11 +15,14 @@ python3 -m unittest discover -s tests -p 'test_version.py'
 find lua plugin tests -name '*.lua' -exec sh -c 'for f do luac5.4 -p "$f" || exit 1; done' sh {} +
 ```
 
-The test runner exercises the parser with an injected decoder, discovery,
-prompt composition, session creation, persistence, isolation and failure
-handling against a fake Maki host. It also covers the settings file, shortcut
-toggle state, Settings view, `/agent-new` and the repeat-agent action. It does not exercise Maki's actual YAML decoder, native
-JSON decoder/schema validator, session APIs, permissions or TUI.
+The test runner exercises the parser with an injected decoder, dense sequence
+and snapshot validation, discovery including cross-root blocking, prompt
+composition, session creation, persistence, isolation and failure handling
+against a fake Maki host. It also covers UTF-8 query editing, display-width
+layout, the settings file, shortcut toggle and rollback failures, Settings
+view, `/agent-new` and the repeat-agent action. It does not exercise Maki's
+actual YAML decoder, native JSON decoder/schema validator, session APIs,
+permissions or TUI.
 
 ### Line coverage
 

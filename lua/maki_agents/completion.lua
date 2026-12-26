@@ -14,7 +14,8 @@ local ACCEPT_KEY = "<Right>"
 
 -- Query after "/agent " while cursor at end of single-line input.
 function M.parse(text, cursor)
-    text, cursor = text or "", cursor or #text
+    if type(text) ~= "string" then return nil end
+    cursor = cursor or #text
     if cursor ~= #text or text:find("[\n\r%z\1-\31]") then return nil end
     return text:match("^ */agent +(%S*)$")
 end
@@ -41,15 +42,10 @@ function M.marks(matches, query, cursor, max_width, ui)
     end
     if query == nil then return {} end
     local kind, ranked, agent = Matcher.resolve(matches, query)
-    if query == "" then
-        local names = {}
-        for i = 1, math.min(#ranked, MAX_NAMES) do names[i] = clean(ranked[i].name) end
-        if #ranked > MAX_NAMES then names[#names + 1] = string.format(MORE_MARK, #ranked - MAX_NAMES) end
-        return { span_mark(cursor, { clean(fit(table.concat(names, " · ") .. ENTER_HINT)), "dim" }, "eol") }
-    end
     if kind == "select" then
-        if agent.name:lower():sub(1, #query) == query:lower() then
-            local suffix = agent.name:sub(#query + 1)
+        local needle = query:lower()
+        if agent.name:lower():sub(1, #needle) == needle then
+            local suffix = agent.name:sub(#needle + 1)
             if suffix == "" then return {} end
             return { span_mark(cursor, { hinted(clean(suffix)), "dim" }, "inline") }
         end
@@ -78,7 +74,7 @@ end
 function M.attach(host, candidates_fn, max_width)
     local session_id, version, warned
     local placed = {} -- session_id -> version last decorated
-    local names_by_session = {}
+    local items_by_session = {}
 
     local function decorate(sid, ver, marks)
         if not ver then return end
@@ -102,20 +98,22 @@ function M.attach(host, candidates_fn, max_width)
         local mode = host.fn and host.fn.mode and host.fn.mode() or "n"
         if mode ~= "i" then
             if session_id then clear(session_id) end
-            names_by_session = {}
+            items_by_session = {}
         end
     end
 
     local function items_for(sid)
-        local names = names_by_session[sid]
-        if not names then
-            local ok, result = pcall(candidates_fn)
-            if not ok then host.log.warn("maki-agents: could not discover agents for suggestions: " .. tostring(result)) end
-            names = result or {}
-            names_by_session[sid] = names
+        local items = items_by_session[sid]
+        if not items then
+            local ok, names = pcall(candidates_fn)
+            if not ok then
+                host.log.warn("maki-agents: could not discover agents for suggestions: " .. tostring(names))
+                names = {}
+            end
+            items = {}
+            for i, name in ipairs(names or {}) do items[i] = { name = name } end
+            items_by_session[sid] = items
         end
-        local items = {}
-        for i, name in ipairs(names) do items[i] = { name = name } end
         return items
     end
 
@@ -123,7 +121,7 @@ function M.attach(host, candidates_fn, max_width)
         local data = event.data or {}
         if data.session_id ~= session_id then
             for sid in pairs(placed) do clear(sid) end
-            session_id, names_by_session = data.session_id, {}
+            session_id, items_by_session = data.session_id, {}
         end
         version = data.version
         if data.text == nil then
@@ -142,16 +140,40 @@ function M.attach(host, candidates_fn, max_width)
         decorate(session_id, version, M.marks(items_for(session_id), query, data.cursor, max_width, host.ui))
     end
 
-    local function on_accept(event)
-        local input = event.input
-        local query = input and M.parse(input.text, input.cursor)
-        local edit = query and M.accept(items_for(input.session_id), query, input.cursor)
-        if not edit then return event.fallback() end
+    local function on_accept(event, fallback_once)
+        local input = event and event.input
+        if type(input) ~= "table" or type(input.text) ~= "string" then
+            return fallback_once()
+        end
+        local cursor = input.cursor
+        if cursor == nil then cursor = #input.text end
+        local query = M.parse(input.text, cursor)
+        local edit = query and M.accept(items_for(input.session_id), query, cursor)
+        if not edit then return fallback_once() end
         edit.version, edit.session_id, edit.strict = input.version, input.session_id, true
         local ok, res, err = pcall(host.ui.input_edit, edit)
         if not ok or not res then
             host.log.debug("maki-agents: completion accept skipped: " .. tostring(ok and err or res))
-            return event.fallback()
+            return fallback_once()
+        end
+    end
+
+    local function accept_handler(event)
+        local called = false
+        local function fallback_once()
+            if called then return end
+            called = true
+            if event and type(event.fallback) == "function" then
+                local ok, err = pcall(event.fallback)
+                if not ok then
+                    host.log.error("maki-agents: right-key fallback failed: " .. tostring(err))
+                end
+            end
+        end
+        local ok, err = pcall(on_accept, event, fallback_once)
+        if not ok then
+            host.log.error("maki-agents: " .. tostring(err))
+            fallback_once()
         end
     end
 
@@ -163,7 +185,7 @@ function M.attach(host, candidates_fn, max_width)
     end
     host.api.create_autocmd("InputChanged", { callback = guard(on_input) })
     host.api.create_autocmd("ModeChanged", { callback = guard(on_mode) })
-    host.keymap.set("i", ACCEPT_KEY, guard(on_accept), { desc = "Accept /agent suggestion" })
+    host.keymap.set("i", ACCEPT_KEY, accept_handler, { desc = "Accept /agent suggestion" })
 end
 
 return M

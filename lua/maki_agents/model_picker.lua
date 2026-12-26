@@ -1,6 +1,31 @@
 -- SPDX-License-Identifier: MIT
 local Manifest = require("maki_agents.manifest")
 local M = {}
+local MAX_QUERY_BYTES = 128
+
+local function is_continuation(byte)
+    return byte and byte >= 0x80 and byte <= 0xBF
+end
+
+local function truncate_utf8(text, limit)
+    if #text <= limit then return text end
+    local cut = limit
+    while cut > 0 and is_continuation(text:byte(cut + 1)) do cut = cut - 1 end
+    return text:sub(1, cut)
+end
+
+local function append_query(query, text)
+    return truncate_utf8(query .. (text or ""):gsub("%c", ""), MAX_QUERY_BYTES)
+end
+
+local function delete_last_utf8(text)
+    if text == "" then return "" end
+    local start = #text
+    while start > 1 and is_continuation(text:byte(start)) do
+        start = start - 1
+    end
+    return text:sub(1, start - 1)
+end
 
 local function row(label, value, reset)
     return { label = label, value = value, reset = reset }
@@ -71,7 +96,7 @@ end
 
 function M.event(host, editor, event)
     if event.type == "paste" and editor.stage == "model" then
-        editor.query = (editor.query .. (event.text or ""):gsub("%c", "")):sub(1, 128)
+        editor.query = append_query(editor.query, event.text)
         refresh(editor)
         return
     end
@@ -100,10 +125,10 @@ function M.event(host, editor, event)
     elseif key == "<Home>" then editor.index = 1
     elseif key == "<End>" then editor.index = math.max(1, #editor.matches)
     elseif editor.stage == "model" then
-        if key == "<BS>" then editor.query = editor.query:sub(1, -2)
+        if key == "<BS>" then editor.query = delete_last_utf8(editor.query)
         elseif key == "<C-u>" then editor.query = ""
         elseif #key == 1 and not key:find("%c") then
-            editor.query = (editor.query .. key):sub(1, 128)
+            editor.query = append_query(editor.query, key)
         else return end
         refresh(editor)
     end

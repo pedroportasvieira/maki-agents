@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: MIT
 local Manifest = require("maki_agents.manifest")
+local Json = require("maki_agents.json")
 local M = {}
 
 local MAX_BYTES = 65536
@@ -19,21 +20,16 @@ local schema = {
 }
 
 function M.parse(text, json)
-    if type(text) ~= "string" or #text > MAX_BYTES then
-        return nil, "preferences must be a text file of at most 64 KiB"
-    end
     -- Native JSON retains null as maki.NIL and preserves array identity,
     -- including empty arrays. Validate shape before plain Lua iteration.
-    local ok, value, err = pcall(json.decode, text)
-    if not ok or err or type(value) ~= "table" then
-        return nil, "invalid preferences JSON object"
-    end
-    local compiled, validator = pcall(json.schema_validator, schema)
-    if not compiled or not validator then return nil, "cannot validate preferences schema" end
-    local checked, violations = pcall(function() return validator:validate(value) end)
-    if not checked or violations ~= nil then
-        return nil, "expected an object of agent profiles containing only string model/thinking settings"
-    end
+    local value, err = Json.object(text, json, schema, {
+        limit = MAX_BYTES,
+        size = "preferences must be a text file of at most 64 KiB",
+        decode = "invalid preferences JSON object",
+        schema = "cannot validate preferences schema",
+        shape = "expected an object of agent profiles containing only string model/thinking settings",
+    })
+    if not value then return nil, err end
     return M.validate(value)
 end
 
