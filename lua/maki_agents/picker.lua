@@ -107,6 +107,9 @@ function M.open(host, agents, errors, locations, on_select, on_configure, opts)
         footers = { { "↑/↓", "move" }, { "Enter", "open" }, { "Esc", "close" } }
     end
     if shortcut then footers[#footers + 1] = { "S-Tab", "settings" } end
+    local SETTINGS_FOOTER = {
+        { "↑/↓", "move" }, { "Enter", "toggle" }, { "Esc", "back" },
+    }
 
     local buf = ui.buf()
     local win = ui.open_win(buf, {
@@ -211,6 +214,30 @@ function M.open(host, agents, errors, locations, on_select, on_configure, opts)
         buf:set_lines(lines)
     end
 
+    local settings_saved_height
+    local function open_settings()
+        settings_view = SettingsPicker.begin(host, shortcut)
+        settings_saved_height = height
+        local desired = math.max(1, math.min(MAX_HEIGHT, terminal.rows - 4, 14))
+        if win.set_config then
+            win:set_config({ title = "Settings", height = desired, footer = SETTINGS_FOOTER })
+            height = math.max(1, desired - 2)
+        end
+    end
+
+    local function close_settings()
+        settings_view = nil
+        if win.set_config then
+            win:set_config({
+                title = "Agents",
+                height = (settings_saved_height or height) + 2,
+                footer = footers,
+            })
+            height = settings_saved_height or height
+        end
+        settings_saved_height = nil
+    end
+
     local function draw()
         if settings_view then
             buf:set_lines(SettingsPicker.lines(settings_view, width, height,
@@ -232,7 +259,7 @@ function M.open(host, agents, errors, locations, on_select, on_configure, opts)
                     height = event.height or height
                 elseif settings_view then
                     if SettingsPicker.event(host, settings_view, event) == "close" then
-                        settings_view = nil
+                        close_settings()
                     end
                 elseif editor then
                     local action, profile = ModelPicker.event(host, editor, event)
@@ -254,7 +281,7 @@ function M.open(host, agents, errors, locations, on_select, on_configure, opts)
                     local key = event.key
                     if key == "<Esc>" then break
                     elseif key == "<S-Tab>" then
-                        if shortcut then settings_view = SettingsPicker.begin(host, shortcut) end
+                        if shortcut then open_settings() end
                     elseif key == "<CR>" then
                         if empty_catalog or matches[index] then
                             selected = empty_catalog and items[1] or matches[index]

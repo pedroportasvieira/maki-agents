@@ -129,7 +129,7 @@ function M.setup(opts)
 
     local settings, settings_err = Settings.load(maki)
     if settings_err then maki.log.warn("maki-agents: " .. settings_err) end
-    shortcut = Shortcut.attach(maki, repeat_agent, settings.leader)
+    shortcut = Shortcut.attach(maki, repeat_agent, settings.repeat_agent)
 
     maki.api.register_prompt_hint({
         slot = "conventions",

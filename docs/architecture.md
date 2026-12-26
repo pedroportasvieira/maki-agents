@@ -13,8 +13,8 @@ storage.
 | catalog | Discover definitions, resolve precedence, report errors |
 | preferences | Read, validate and atomically update local model/thinking overrides |
 | settings | Validate and atomically store plugin settings (`agent-settings.json`) |
-| shortcut | Bind the configurable leader and the temporary `leader` then `n` sequence |
-| settings_picker | Capture, reset and display the repeat-agent shortcut inside `/agent` |
+| shortcut | Bind the fixed repeat-agent chord when enabled and persist toggles |
+| settings_picker | Structured Settings list inside `/agent` with toggle, descriptions and separate status area |
 | model_picker | Configure a selected agent from Maki's available models without switching sessions |
 | state | Store and read one immutable persona snapshot per session |
 | session | Open a fresh native session, snapshot persona before interaction |
@@ -33,9 +33,8 @@ construction and tool instructions. Each session has a title and status
 indicator. Maki's normal session resume is the intended resume path.
 
 The plugin requests read/write filesystem, session creation, session read,
-input and agent permissions. Session read is used to read the chat input draft
-for inline `/agent` suggestions and to check that the draft is empty before a
-typing leader key in insert mode acts; drafts are not stored, sent or logged.
+input and agent permissions. Session read is used only to read the chat input
+draft for inline `/agent` suggestions; drafts are not stored, sent or logged.
 Input and agent are required by Maki's `input_edit`, used only when Right
 accepts a single `/agent` suggestion by replacing the query with the agent name;
 the plugin never submits input or makes model calls. Filesystem writes
@@ -65,7 +64,9 @@ each field. Invalid preferences block custom selection; native default
 sessions remain available. No provider-specific settings are hardcoded.
 Shift+Tab opens Settings inside the picker (also with an empty catalogue)
 without changing the query, filter or selected row; Escape returns to the
-picker. Tab opens a configuration view inside the picker, using the native available
+picker. Settings enlarges its host window, uses a sectioned list of rows with
+values, describes the selected row below, and reserves a separate status area
+for Saved, Warning and Error messages so feedback never mixes with settings. Tab opens a configuration view inside the picker, using the native available
 model catalogue. Saving replaces only the selected profile and refreshes the
 in-memory catalogue; Escape cancels. No call to model.set or session.new is
 made by the configuration view. For models other than the focused one, the
@@ -73,17 +74,10 @@ native API does not expose a full effort list; Maki resolves requested levels.
 
 ## Repeat-agent shortcut
 
-The plugin binds the configured leader in normal and insert modes. Pressing it
-saves the current draft, temporarily binds `n`, and starts a one-second timer.
-`n` clears the pending state; if the draft changed it falls back natively,
-otherwise it opens a new session with the focused session's agent. Timeout or
-a second leader removes the temporary `n` binding; a second leader also falls
-back so `Space Space` types a space. While no leader is pending, `n` is never
-bound and normal typing never passes through Lua. In insert mode a leader that
-types text (a single character or `<Space>`) acts only with an empty draft;
-chords (`<C-…>`, `<M-…>`) act with any draft. Normal mode has no draft
-restriction. The second key is fixed to `n`; arbitrary sequences are out of
-scope.
+The repeat shortcut is a single chord, `<M-n>`, bound in normal and insert
+modes when enabled. A chord does not type text, so it acts with any draft and
+needs no draft check, timer or temporary second-key binding. The second key is
+fixed; arbitrary multi-key sequences are out of scope.
 
 The repeat action reads the focused session id with `maki.session.current()`,
 loads its persona snapshot, and then resolves the agent. A native session
@@ -93,22 +87,20 @@ through partial matching, then follows the same `/agent <name>` selection path.
 Removed agents, damaged snapshots and invalid preferences report the existing
 errors and create no session.
 
-Rebinding binds the new leader (trying `unique = true`, then retrying without it
-and warning with the owning plugin name, plus a static warning list for
-documented native shortcuts), saves settings, and only then removes the old
-binding. A failed save removes the new binding and keeps the old one. The same
-key is not rebound. A startup bind failure is logged and shown as an error in
-Settings without breaking `/agent`; a startup bind needs `session_read` because
-the default leader types text.
+The shortcut is enabled by default and can be disabled in Settings so a key
+that a user already binds elsewhere does not collide. Enabling binds the chord
+(trying `unique = true`, then retrying without it and warning with the owning
+plugin name), then saves settings; a failed save removes the new binding.
+Disabling saves first, then removes the binding; a failed save keeps the old
+binding. A startup bind failure is logged and shown as an error in Settings
+without breaking `/agent` and without needing `session_read`.
 
 Settings live in `agent-settings.json` under the Maki config directory, separate
-from `agent-models.json`. Only `leader` is accepted, as a string key validated
-after `maki.keymap.normalize`. Reserved keys (`<C-c>`, `<C-z>`, `<Paste>`,
-`<Esc>`, `<CR>`, `<BS>`), `<Right>`, letters, digits, `/`, `!`, multibyte text
-and unsupported named keys are rejected; `<Space>`, other punctuation, chords
-and function keys are allowed. Missing files use `<Space>`; invalid files use
-the default with an error. Reset writes `{}`. Other Maki processes see a new
-leader only after `/reload`.
+from `agent-models.json`. The only setting is the boolean `repeat_agent`;
+missing or `{}` means enabled, and disabling writes `{"repeat_agent": false}`.
+Unknown fields and non-boolean values are rejected. Invalid files fall back to
+enabled with an error, which an explicit toggle can replace. Other Maki
+processes read the setting at startup and need `/reload` to apply a change.
 
 ## Failure behavior
 
