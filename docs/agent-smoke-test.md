@@ -76,9 +76,26 @@ enabled; record the Maki version and exact package revision.
     arguments and press Enter; multi-tab changes keep independent state. Revoke
     `session_read` and confirm only suggestions disappear. With many agents,
     confirm typing remains responsive and no filesystem scan runs per key.
-11. Restore the original preference file if backed up, or remove only the
-   temporary preference file created for this test. Delete the temporary
-   test definition. Do not remove unrelated configuration or session data.
+11. Repeat-agent shortcut: in a disposable config without `agent-settings.json`,
+    press Ctrl+n (`<C-n>`) with an empty and with a non-empty draft of a session
+    started with `smoke-researcher`; a new session with the same agent and
+    status opens each time. In a native session the same chord opens the agent
+    picker. Use two panes with different agents to confirm each repeats its
+    own. Then open `/agent`, press Shift+Tab and confirm the Settings screen is
+    organized into sections, rows with values, a description area and a
+    separate status area. Press Enter to disable the shortcut; confirm the
+    binding disappears and `agent-settings.json` contains
+    `{"repeat_agent": false}`. Press Enter again to enable it; confirm the
+    binding applies immediately and the file is `{}`. Disable it again and run
+    `/agent-new`; it must still open a new session for the focused agent.
+    Confirm picker query and selection survive returning with Escape, and that
+    `agent-models.json` is unchanged. If another binding already holds Ctrl+n,
+    confirm the existing binding still works and Settings reports the conflict
+    with the owner.
+12. Restore the original preference file if backed up, or remove only the
+   temporary preference and `agent-settings.json` files created for this test.
+   Delete the temporary test definition. Do not remove unrelated configuration
+   or session data.
 
 Record actual results for discovery, activation, isolation, resume,
 filtering, cancellation, compact sizing, model/effort selection, persistence,

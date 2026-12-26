@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: MIT
 local Matcher = require("maki_agents.matcher")
 local ModelPicker = require("maki_agents.model_picker")
+local SettingsPicker = require("maki_agents.settings_picker")
 local Paths = require("maki_agents.paths")
 local M = {}
 
@@ -96,6 +97,21 @@ function M.open(host, agents, errors, locations, on_select, on_configure, opts)
         or (8 + #items + (#errors > 0 and 1 or 0))
     local outer_height = math.max(1, math.min(MAX_HEIGHT, terminal.rows - 4, desired))
 
+    local shortcut = opts and opts.shortcut
+    local footers
+    if empty_catalog then
+        footers = { { "↑/↓", "scroll" }, { "Enter", "default" } }
+    elseif on_configure then
+        footers = { { "↑/↓", "move" }, { "Tab", "configure" }, { "Enter", "open" } }
+    else
+        footers = { { "↑/↓", "move" }, { "Enter", "open" } }
+    end
+    if shortcut then footers[#footers + 1] = { "Shift+Tab", "settings" } end
+    footers[#footers + 1] = { "Esc", "close" }
+    local SETTINGS_FOOTER = {
+        { "↑/↓", "move" }, { "Enter", "toggle" }, { "Esc", "back" },
+    }
+
     local buf = ui.buf()
     local win = ui.open_win(buf, {
         title = "Agents",
@@ -103,11 +119,7 @@ function M.open(host, agents, errors, locations, on_select, on_configure, opts)
         height = outer_height,
         border = "rounded",
         focus = true,
-        footer = empty_catalog
-            and { { "↑/↓", "scroll" }, { "Enter", "default" }, { "Esc", "close" } }
-            or (on_configure
-                and { { "↑/↓", "move" }, { "Tab", "configure" }, { "Enter", "open" }, { "Esc", "close" } }
-                or { { "↑/↓", "move" }, { "Enter", "open" }, { "Esc", "close" } }),
+        footer = footers,
     })
     if not win then
         ui.flash("Agent picker requires an interactive Maki window")
@@ -118,7 +130,7 @@ function M.open(host, agents, errors, locations, on_select, on_configure, opts)
     local matches = M.filter(items, query)
     local width, height = win.width, win.height
     local info_first, info_max = 1, 1
-    local editor, notice
+    local editor, settings_view, notice
 
     local function draw_empty()
         local content = empty_content(ui, width, locations, errors, home)
@@ -203,8 +215,35 @@ function M.open(host, agents, errors, locations, on_select, on_configure, opts)
         buf:set_lines(lines)
     end
 
+    local settings_saved_height
+    local function open_settings()
+        settings_view = SettingsPicker.begin(host, shortcut)
+        settings_saved_height = height
+        local desired = math.max(1, math.min(MAX_HEIGHT, terminal.rows - 4, 14))
+        if win.set_config then
+            win:set_config({ title = "Settings", height = desired, footer = SETTINGS_FOOTER })
+            height = math.max(1, desired - 2)
+        end
+    end
+
+    local function close_settings()
+        settings_view = nil
+        if win.set_config then
+            win:set_config({
+                title = "Agents",
+                height = (settings_saved_height or height) + 2,
+                footer = footers,
+            })
+            height = settings_saved_height or height
+        end
+        settings_saved_height = nil
+    end
+
     local function draw()
-        if editor then
+        if settings_view then
+            buf:set_lines(SettingsPicker.lines(settings_view, width, height,
+                function(text, w) return fit(ui, text, w) end))
+        elseif editor then
             buf:set_lines(ModelPicker.lines(editor, width, height, function(text, w) return fit(ui, text, w) end))
         elseif empty_catalog then draw_empty() else draw_picker() end
     end
@@ -217,8 +256,18 @@ function M.open(host, agents, errors, locations, on_select, on_configure, opts)
                 local event = win:recv()
                 if not event or event.type == "close" then break end
                 if event.type == "resize" then
-                    width = event.width or width
-                    height = event.height or height
+                    local new_width = event.width or width
+                    local new_height = event.height or height
+                    if settings_view and settings_saved_height then
+                        local delta = new_height - height
+                        settings_saved_height = math.max(1,
+                            math.min(settings_saved_height + delta, new_height))
+                    end
+                    width, height = new_width, new_height
+                elseif settings_view then
+                    if SettingsPicker.event(host, settings_view, event) == "close" then
+                        close_settings()
+                    end
                 elseif editor then
                     local action, profile = ModelPicker.event(host, editor, event)
                     if action == "cancel" then editor = nil
@@ -238,6 +287,8 @@ function M.open(host, agents, errors, locations, on_select, on_configure, opts)
                 elseif event.type == "key" then
                     local key = event.key
                     if key == "<Esc>" then break
+                    elseif key == "<S-Tab>" then
+                        if shortcut then open_settings() end
                     elseif key == "<CR>" then
                         if empty_catalog or matches[index] then
                             selected = empty_catalog and items[1] or matches[index]

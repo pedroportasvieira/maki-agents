@@ -12,13 +12,16 @@ storage.
 | paths | Resolve dynamic shared and Maki-specific global/project roots |
 | catalog | Discover definitions, resolve precedence, report errors |
 | preferences | Read, validate and atomically update local model/thinking overrides |
+| settings | Validate and atomically store plugin settings (`agent-settings.json`) |
+| shortcut | Bind the fixed repeat-agent chord when enabled and persist toggles |
+| settings_picker | Structured Settings list inside `/agent` with toggle, descriptions and separate status area |
 | model_picker | Configure a selected agent from Maki's available models without switching sessions |
 | state | Store and read one immutable persona snapshot per session |
 | session | Open a fresh native session, snapshot persona before interaction |
 | matcher | Rank catalogue names by literal case-insensitive substring (exact, prefix, substring) |
 | picker | Size, filter and navigate a compact local list using Maki UI |
 | completion | Parse `/agent <query>` drafts, draw dimmed input marks and accept a single suggestion with Right; cached catalogue discovery per mode entry |
-| maki_agents | Register commands, prompt hint, focus and input events |
+| maki_agents | Register `/agent` and `/agent-new` commands, prompt hint, focus and input events |
 
 Definitions are ordinary text parsed with the native YAML decoder.
 Local preferences use the native JSON decoder and JSON Schema validator,
@@ -35,8 +38,8 @@ draft for inline `/agent` suggestions; drafts are not stored, sent or logged.
 Input and agent are required by Maki's `input_edit`, used only when Right
 accepts a single `/agent` suggestion by replacing the query with the agent name;
 the plugin never submits input or makes model calls. Filesystem writes
-are restricted by implementation to its session data and global model
-preferences; this is not a sandbox claim. The plugin does not change
+are restricted by implementation to its session data, global model preferences
+and plugin settings; this is not a sandbox claim. The plugin does not change
 permissions or register tools. Project definitions can contain arbitrary instructions; they
 are activated only by selection, not automatically on entry.
 
@@ -59,11 +62,51 @@ without modifying source definitions or snapshots. The Maki config's
 `agent-models.json` accepts only model/thinking overrides, independently for
 each field. Invalid preferences block custom selection; native default
 sessions remain available. No provider-specific settings are hardcoded.
+Shift+Tab opens Settings inside the picker (also with an empty catalogue)
+without changing the query, filter or selected row; Escape returns to the
+picker. Settings enlarges its host window, uses a sectioned list of rows with
+values, describes the selected row below, and reserves a separate status area
+for Saved, Warning and Error messages so feedback never mixes with settings.
 Tab opens a configuration view inside the picker, using the native available
 model catalogue. Saving replaces only the selected profile and refreshes the
 in-memory catalogue; Escape cancels. No call to model.set or session.new is
 made by the configuration view. For models other than the focused one, the
 native API does not expose a full effort list; Maki resolves requested levels.
+
+## Repeat-agent shortcut
+
+The repeat shortcut is a single chord, `<C-n>`, bound in normal and insert
+modes when enabled. Ctrl+n is free in Maki's chat input (Ctrl+n is only the
+new-session key inside Maki's pickers, which take keys first) and is forwarded
+by terminal multiplexers such as TuiOS, which capture Alt+n. A chord does not
+type text, so it acts with any draft and needs no draft check, timer or
+temporary binding. The same action is registered as `/agent-new` so users who
+cannot use the chord can still repeat the focused agent's session.
+
+The repeat action reads the focused session id with `maki.session.current()`,
+loads its persona snapshot, and then resolves the agent. A native session
+without a snapshot opens the picker via the same path as `/agent`. A custom
+snapshot is looked up by exact agent name in the discovered catalogue, never
+through partial matching, then follows the same `/agent <name>` selection path.
+Removed agents, damaged snapshots and invalid preferences report the existing
+errors and create no session.
+
+The shortcut is enabled by default and can be disabled in Settings so a key
+that a user or terminal wrapper already binds elsewhere does not collide.
+Enabling binds the chord with `unique = true`, then saves settings. If the key
+is already bound, no binding is installed, the existing binding is untouched,
+and Settings reports the conflict with the owning plugin name. A failed or
+throwing save removes the newly installed binding. Disabling saves first, then
+removes only a binding installed by this shortcut; a failed or throwing save
+keeps the old binding. A startup bind failure is logged and shown as an error
+in Settings without breaking `/agent` and without needing `session_read`.
+
+Settings live in `agent-settings.json` under the Maki config directory, separate
+from `agent-models.json`. The only setting is the boolean `repeat_agent`;
+missing or `{}` means enabled, and disabling writes `{"repeat_agent": false}`.
+Unknown fields and non-boolean values are rejected. Invalid files fall back to
+enabled with an error, which an explicit toggle can replace. Other Maki
+processes read the setting at startup and need `/reload` to apply a change.
 
 ## Failure behavior
 

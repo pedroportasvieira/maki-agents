@@ -7,6 +7,8 @@ local State = require("maki_agents.state")
 local Picker = require("maki_agents.picker")
 local Paths = require("maki_agents.paths")
 local Preferences = require("maki_agents.preferences")
+local Settings = require("maki_agents.settings")
+local Shortcut = require("maki_agents.shortcut")
 
 local M = {}
 local initialized = false
@@ -63,13 +65,14 @@ function M.setup(opts)
         maki.ui.flash("New session: " .. agent.name)
     end
 
+    local shortcut
     local function open_picker(ordered, errors, locations, query)
         Picker.open(maki, ordered, errors, locations, select_agent, function(agent, profile)
             local profiles, err = Preferences.update(maki, agent.name, profile)
             if not profiles then return nil, err end
             Preferences.apply(ordered, profiles)
             return true
-        end, { query = query })
+        end, { query = query, shortcut = shortcut })
     end
 
     local function choose(name)
@@ -95,6 +98,39 @@ function M.setup(opts)
         end
     end
 
+    local function repeat_agent()
+        local id, id_err = maki.session.current()
+        if not id then
+            maki.ui.flash("No focused session: " .. tostring(id_err or "unavailable"))
+            return
+        end
+        local record, state_err = State.load(maki, id)
+        if state_err then
+            maki.ui.flash("Invalid agent state: " .. tostring(state_err))
+            return
+        end
+        if not record then
+            choose("")
+            return
+        end
+        local by_name, _, _, _, pref_err = catalog()
+        if pref_err then
+            maki.ui.flash("Invalid agent model preferences: " .. pref_err)
+            return
+        end
+        -- Exact lookup only: a removed agent must never match a partial name.
+        local agent = by_name[record.name]
+        if agent then
+            select_agent(agent)
+        else
+            maki.ui.flash("Unknown or invalid agent: " .. record.name .. " (use /agent; see log)")
+        end
+    end
+
+    local settings, settings_err = Settings.load(maki)
+    if settings_err then maki.log.warn("maki-agents: " .. settings_err) end
+    shortcut = Shortcut.attach(maki, repeat_agent, settings.repeat_agent)
+
     maki.api.register_prompt_hint({
         slot = "conventions",
         content = function(ctx) return Session.hint(maki, ctx) end,
@@ -107,6 +143,11 @@ function M.setup(opts)
             if #command.fargs > 1 then maki.ui.flash("Usage: /agent [name]"); return end
             choose(command.fargs[1] or "")
         end,
+    })
+    maki.api.register_command({
+        name = "/agent-new",
+        description = "Start a new conversation with the focused session's agent",
+        handler = function() repeat_agent() end,
     })
     Completion.attach(maki, function()
         -- Quiet discovery: suggestions do not log or report root status.

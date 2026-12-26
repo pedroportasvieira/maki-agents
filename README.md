@@ -36,6 +36,10 @@ switch roles by opening a new chat without repurposing the existing one.
   Ambiguous queries open the picker pre-filtered and ranked.
 - **Per-agent model and reasoning** — choose available models in the picker;
   preferences are saved locally, separately from your personas.
+- **Repeat agent shortcut** — press Ctrl+n (`<C-n>`) to start another
+  conversation with the focused session's agent, or run `/agent-new`. Native
+  sessions open the picker instead. Toggle the shortcut in Settings if it
+  conflicts.
 - **Portable definitions** — use ordinary Markdown, optional YAML frontmatter,
   shared global or project folders, and Maki-specific overrides.
 - **Native sessions** — each chat has its own saved persona and an active-agent
@@ -50,12 +54,13 @@ The animated banner shows the workflow in motion. Explore the real interface in 
 
 | Screenshot | What it shows |
 | --- | --- |
-| <img src="docs/assets/agent-picker.webp" alt="Maki agent picker showing the default session and five custom agents" width="540"> | **1. Discover your agents**<br>Run `/agent` to browse the available personas. Type to filter the catalogue, use the arrow keys to navigate, and press Enter to open a new session. |
+| <img src="docs/assets/agent-picker.webp" alt="Maki agent picker showing the default session and six custom agents" width="540"> | **1. Discover your agents**<br>Run `/agent` to browse the available personas. Type to filter the catalogue, use the arrow keys to navigate, and press Enter to open a new session. |
 | <img src="docs/assets/agent-suggestions.webp" alt="Maki chat input with /agent typed and dimmed suggestions default, architect, code-reviewer and +4" width="540"> | **2. See suggestions as you type**<br>Type `/agent ` in the chat input to see dimmed candidate names; `+4` counts the remaining matches. Keep typing to narrow them, or press Enter to open the picker. |
 | <img src="docs/assets/agent-autocomplete.webp" alt="Maki chat input with /agent dev completed by dimmed ghost text to developer, followed by the hint → to autocomplete" width="540"> | **3. Autocomplete a single match**<br>When only one agent matches, its name appears as ghost text with a `→ to autocomplete` hint. Press → to complete it, then Enter to open the session. |
 | <img src="docs/assets/model-picker.webp" alt="Developer agent configuration showing model search results for opus-5" width="540"> | **4. Choose a model**<br>Highlight a custom agent and press Tab. Search Maki's available models and choose the model for that specialist. This example configures the `developer` agent. |
 | <img src="docs/assets/thinking-picker.webp" alt="Developer agent thinking configuration with high highlighted" width="540"> | **5. Configure reasoning**<br>Choose the requested thinking level when applicable. Here, `high` is highlighted for the developer agent. Maki resolves the supported levels for the selected model. |
-| <img src="docs/assets/active-agent.webp" alt="Product manager conversation with agent:product-manager visible in the Maki status bar" width="540"> | **6. Start a focused conversation**<br>Open a fresh session with your chosen persona. The `product-manager` agent responds in its own role, and the status bar identifies the active agent. |
+| <img src="docs/assets/agent-settings.webp" alt="Maki agent Settings screen showing the Repeat agent shortcut toggle, description and saved status message" width="540"> | **6. Configure plugin settings**<br>Press Shift+Tab in the agent picker to open Settings. Toggle the repeat-agent shortcut between Enabled and Disabled; changes apply immediately and messages appear in a separate status area. |
+| <img src="docs/assets/active-agent.webp" alt="Product manager conversation with agent:product-manager visible in the Maki status bar" width="540"> | **7. Start a focused conversation**<br>Open a fresh session with your chosen persona. The `product-manager` agent responds in its own role, and the status bar identifies the active agent. |
 
 *Real Maki screenshots. Models, usage statistics and appearance depend on your local environment. Paths inside your home directory are displayed using `~` by the plugin.*
 
@@ -83,14 +88,14 @@ maki.pack.add({
 Restart Maki and review the package installation and permission prompts.
 The plugin requests filesystem read/write, session creation, session read,
 input and agent permissions. Session read is used only to read the chat input
-draft while it starts with `/agent ` to draw inline suggestions; drafts are not
-stored or sent. Input and agent are required by Maki to edit the chat input;
-they are used only when → accepts a single `/agent` suggestion. The
+draft while it starts with `/agent ` to draw inline suggestions; drafts are
+not stored or sent. Input and agent are required by Maki to edit the chat
+input; they are used only when → accepts a single `/agent` suggestion. The
 plugin never submits input or calls a model. It does not request shell
 execution or network access. If `session_read` is revoked, inline suggestions
 and → completion are disabled; if `input` or `agent` is revoked, only
-→ completion is disabled. The picker and partial `/agent` selection keep
-working.
+→ completion is disabled. The picker, partial `/agent` selection, `/agent-new`
+and the repeat shortcut keep working.
 
 No custom loader or agent directory configuration is required.
 
@@ -155,6 +160,7 @@ matches first, then name prefixes, then substrings (case-insensitive). Look for 
 | `/agent product-manager` | Open a new session directly with product-manager |
 | `/agent rev` | Open a unique partial match directly; ambiguous queries open a pre-filtered ranked picker |
 | `/agent default` | Open a normal Maki session |
+| `/agent-new` | Repeat the focused session's agent; a native session opens the picker (same action as Ctrl+n) |
 
 | Key | Action |
 | --- | --- |
@@ -163,6 +169,7 @@ matches first, then name prefixes, then substrings (case-insensitive). Look for 
 | Home / End | Jump to first / last item |
 | Enter | Open the selected agent |
 | Tab | Configure the selected custom agent |
+| Shift+Tab | Open Settings (repeat-agent shortcut) |
 | Backspace / Ctrl+U | Edit / clear search |
 | Esc | Close or cancel |
 
@@ -189,6 +196,42 @@ the plugin can show its native choices; for other models it presents requested
 effort names that Maki resolves when the new session opens. Models known not to
 support thinking skip that step. Check the effective native model and reasoning
 in the new session; Maki may fall back if a requested model is unavailable.
+
+### Repeat the current agent (shortcut and Settings)
+
+Press Ctrl+n (`<C-n>`) to open a new, blank session using the focused session's
+agent, with the same prompt, model/thinking preferences and status indicator as
+`/agent <name>`. A native session without an agent opens the agent picker
+instead. Removed agents, damaged session state and invalid preferences report
+the same errors as `/agent <name>` and create no session; the existing
+conversation is never modified.
+
+- Ctrl+n works in normal and insert mode with any draft, because a chord does
+  not type text. If it conflicts with your own binding or terminal wrapper,
+  disable it in Settings and use `/agent-new` instead.
+- Open `/agent` and press Shift+Tab to open Settings; Escape returns to the
+  picker with the search and selection unchanged. The Settings screen groups
+  settings into sections, shows each value on its own row, describes the
+  selected entry below, and keeps success, warning and error messages in a
+  separate status area.
+- Select `Repeat agent shortcut` and press Enter to toggle it between Enabled
+  and Disabled. Changes apply immediately without reload. If Ctrl+n is already
+  bound, the existing binding is left untouched and Settings reports the
+  conflict with the owning plugin name; use `/agent-new` until it is free.
+- The screen is a list, ready for additional settings later.
+
+Settings are stored atomically in `agent-settings.json` under Maki's global
+configuration directory (usually `~/.config/maki/agent-settings.json`);
+`agent-models.json` is not touched. Manual editing is optional:
+
+~~~json
+{"repeat_agent": false}
+~~~
+
+A missing file or `{}` keeps the shortcut enabled. Invalid settings fall back
+to enabled with an error in Settings and the log; an explicit toggle can
+replace an invalid file. Other running Maki processes read the setting at
+startup, so run `/reload` there to apply a change.
 
 ### Agent definition format
 
@@ -332,14 +375,16 @@ capabilities for those use cases.
 
 **How do I uninstall?** Remove the package declaration from the global
 `init.lua`, reload Maki, and run `/packdel maki-agents` to remove the inactive
-package. Local preferences and agent definitions are separate; remove them
-only if you no longer want them.
+package. Local preferences (`agent-models.json`), plugin settings
+(`agent-settings.json`) and agent definitions are separate; remove them only if
+you no longer want them.
 
 ## Project status
 
 The plugin is pre-1.0. Automated tests cover the parser, discovery, preferences,
-session snapshots and picker behavior using a fake Maki host. They do not prove
-native TUI, provider or permission compatibility. Full live validation remains
+plugin settings, the repeat-agent shortcut and command, session snapshots and
+picker behavior using a fake Maki host. They do not prove native TUI, provider
+or permission compatibility. Full live validation remains
 open; see the [validation status](docs/validation.md) and
 [interactive smoke procedure](docs/agent-smoke-test.md).
 

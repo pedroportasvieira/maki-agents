@@ -17,8 +17,9 @@ find lua plugin tests -name '*.lua' -exec sh -c 'for f do luac5.4 -p "$f" || exi
 
 The test runner exercises the parser with an injected decoder, discovery,
 prompt composition, session creation, persistence, isolation and failure
-handling against a fake Maki host. It does not exercise Maki's actual YAML
-decoder, native JSON decoder/schema validator, session APIs, permissions or TUI.
+handling against a fake Maki host. It also covers the settings file, shortcut
+toggle state, Settings view, `/agent-new` and the repeat-agent action. It does not exercise Maki's actual YAML decoder, native
+JSON decoder/schema validator, session APIs, permissions or TUI.
 
 ### Line coverage
 
@@ -60,6 +61,8 @@ unexecuted check as passed.
 | External directory | Plain Markdown and YAML manifests recognized |
 | Picker | Compact size, literal case-insensitive ranked search (exact, prefix, substring), paste, Backspace/Ctrl+U, Up/Down/Ctrl+P/Ctrl+N, Home/End, Enter, Escape, resize, many agents, source paths under home shown as `~` |
 | Partial selection | `/agent <unique partial>` opens that agent; exact name wins even if also a prefix of another; ambiguous opens the picker pre-filtered and ranked; no match flashes Unknown and creates no session; `/agent default` works with invalid preferences; partial with invalid preferences shows the preferences error |
+| Repeat agent shortcut | `<C-n>` opens a fresh session for the focused session's agent with its preferences, with any draft; each focused session uses its own agent; native session opens the picker; removed agent (including a partial name of another agent), damaged snapshot and invalid preferences fail with `/agent <name>` errors and zero sessions; disabled setting creates no binding; `/agent-new` repeats even while the shortcut is disabled |
+| Settings | Shift+Tab opens Settings from the picker footer (last hint is Esc close); Escape returns preserving picker query and selection; organized sections/rows/description and separate status area (including at compact heights); Enter toggles Enabled/Disabled immediately and persists; conflicts report the owner and leave the existing binding untouched; resize while open restores the resized picker height; startup bind failure appears as error while `/agent` works; missing/invalid settings fall back; nil or thrown write failure keeps or rolls back binding; `agent-models.json` unchanged; other processes see change after `/reload` |
 | Inline suggestions | Typing `/agent <query>` shows dimmed ghost/list matching what Enter does; no interference with native `/` command completion; Enter after typing args; Right completes a single suggestion (prefix and substring), which alone shows a `→ to autocomplete` hint, and otherwise moves the cursor natively; Tab stays with the native `/` command palette; multiple tabs keep independent state; revoking `session_read` disables only suggestions and completion; revoking `input` or `agent` disables only completion; performance stays flat with many agents (no per-keystroke discovery) |
 | Direct selection | New primary session, original transcript untouched |
 | Model/thinking | Tab configuration lists native available models, filters by full spec, saves and reloads one profile, Escape cancels, reset restores definition defaults; current session unchanged; verify native effective model and effort after opening a new chat |
