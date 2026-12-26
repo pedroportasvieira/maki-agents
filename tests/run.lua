@@ -231,7 +231,7 @@ local function picker_host(keys, terminal, on_open)
         async = { spawn = function(fn) fn() end },
         log = { error = function(err) error(err) end },
     }
-    return host, function() return closed, rows, options, configs end
+    return host, function() return closed, rows, options, configs, i end
 end
 
 local function rendered(rows)
@@ -1251,18 +1251,19 @@ test("shortcut binds one chord in both modes with any draft", function()
   local c = Shortcut.attach(h, function() actions = actions + 1 end, true)
   equal(c.enabled, true); equal(c.chord, "<C-n>"); equal(c.error, nil)
   assert(h.keymap.handlers["i|<C-n>"] and h.keymap.handlers["n|<C-n>"])
+  equal(c.active, true)
   local falls = press(h.keymap, "i", "<C-n>", { input = { text = "working draft" } })
   equal(falls, 0); equal(actions, 1)
   assert(h.keymap.handlers["i|<C-n>"], "binding must persist after firing")
   -- Disable removes the binding and persists the choice.
   assert(c.set_enabled(false))
-  equal(c.enabled, false)
+  equal(c.enabled, false); equal(c.active, false)
   equal(files["/config/agent-settings.json"], '{"repeat_agent":false}\n')
   equal(h.keymap.handlers["i|<C-n>"], nil)
   equal(h.keymap.handlers["n|<C-n>"], nil)
   -- Re-enable binds again and writes the default document.
   assert(c.set_enabled(true))
-  equal(c.enabled, true)
+  equal(c.enabled, true); equal(c.active, true)
   equal(files["/config/agent-settings.json"], "{}\n")
   assert(h.keymap.handlers["i|<C-n>"] and h.keymap.handlers["n|<C-n>"])
   -- Attaching disabled creates no binding.
@@ -1328,9 +1329,13 @@ test("shortcut conflict reports owner and leaves existing binding untouched", fu
   h.keymap.reservations["n|<C-n>"] = "other-plugin"
   local c = Shortcut.attach(h, function() end, true)
   assert(c.error and c.error:find("other-plugin", 1, true))
-  equal(c.enabled, true)
+  equal(c.enabled, true); equal(c.active, false)
   equal(h.keymap.handlers["i|<C-n>"], nil)
   equal(h.keymap.handlers["n|<C-n>"], nil)
+  local conflict_text = rendered(SettingsPicker.lines(
+      SettingsPicker.begin(h, c), 80, 14,
+      function(text, width) return text:sub(1, width) end))
+  assert(conflict_text:find("Unavailable", 1, true))
   local logged = false
   for _, item in ipairs(h.log_msgs) do
     if item[1] == "error" and item[2]:find("other-plugin", 1, true) then logged = true end
@@ -1729,18 +1734,27 @@ test("skills require a dense validated sequence up to 64", function()
 end)
 
 test("setup validates directories as a dense array and rejects false", function()
+    local h = setup_host()
+    local original = _G.maki
+    local ok, err = pcall(function()
+        _G.maki = h
+        package.loaded["maki_agents"] = nil
+        local Module = require("maki_agents")
+        for _, case in ipairs({
+            { { directories = false }, "directories must be an array" },
+            { { directories = { x = "/x" } }, "directories must be an array" },
+            { { directories = { [2] = "/x" } }, "dense array" },
+            { { directories = { [1] = "/x", [3] = "/y" } }, "dense array" },
+            { { directories = { [1] = 3 } }, "invalid agent directory" },
+        }) do
+            local called, setup_err = pcall(Module.setup, case[1])
+            equal(called, false)
+            assert(tostring(setup_err):find(case[2], 1, true), tostring(setup_err))
+        end
+    end)
+    _G.maki = original
     package.loaded["maki_agents"] = nil
-    local Module = require("maki_agents")
-    for _, opts in ipairs({
-        { directories = false },
-        { directories = { x = "/x" } },
-        { directories = { [2] = "/x" } },
-        { directories = { [1] = "/x", [3] = "/y" } },
-        { directories = { [1] = 3 } },
-    }) do
-        assert(not pcall(Module.setup, opts))
-    end
-    package.loaded["maki_agents"] = nil
+    assert(ok, err)
 end)
 
 test("session snapshot validates names and distinguishes absence from corruption", function()
@@ -1954,6 +1968,7 @@ test("completion caches items per session and invalidates on mode leave", functi
     end
     Completion.attach(h, function()
         discovered()
+        if count() == 2 then return { "default", "researcher" } end
         return { "default", "developer" }
     end, 40)
     set_mode("i")
@@ -1962,12 +1977,16 @@ test("completion caches items per session and invalidates on mode leave", functi
     equal(count(), 1)
     handlers.InputChanged({ data = { text = "/agent dev", cursor = 10, version = 2, session_id = "s" } })
     equal(count(), 1)
+    -- A second session gets its own candidates rather than sharing the cache.
+    handlers.InputChanged({ data = { text = "/agent re", cursor = 9, version = 1, session_id = "t" } })
+    equal(count(), 2)
+    assert(calls[#calls].marks[1].virt_text[1][1]:find("searcher", 1, true))
     set_mode("n")
     handlers.ModeChanged({ data = { old_mode = "i", new_mode = "n" } })
     set_mode("i")
     handlers.ModeChanged({ data = { old_mode = "n", new_mode = "i" } })
     handlers.InputChanged({ data = { text = "/agent de", cursor = 9, version = 3, session_id = "s" } })
-    equal(count(), 2)
+    equal(count(), 3)
 end)
 
 test("matcher ranks 1000 agents in stable order", function()
@@ -2000,8 +2019,9 @@ test("Tab save failure flashes an error and stays in the picker", function()
     equal(selected, false)
     assert(h.flash and h.flash:find("Cannot save model preferences", 1, true))
     assert(h.flash:find("disk full", 1, true))
-    local closed, rows = info()
+    local closed, rows, _, _, receives = info()
     equal(closed, true)
+    equal(receives, 6) -- Esc still had to be received after the failed save
     assert(rendered(rows):find("Cannot save model preferences", 1, true))
 end)
 
@@ -2058,13 +2078,13 @@ test("shortcut disable does not confirm success when unbinding fails", function(
     equal(ok, nil)
     assert(err:find("cannot remove key binding", 1, true))
     assert(err:find("remains active until reload", 1, true))
-    equal(c.enabled, true)
+    equal(c.enabled, true); equal(c.active, true)
     equal(c.error, err)
     assert(h.keymap.handlers["i|<C-n>"] and h.keymap.handlers["n|<C-n>"])
     equal(files["/config/agent-settings.json"], '{"repeat_agent":false}\n')
     h.keymap.del = original_del
     assert(c.set_enabled(false))
-    equal(c.enabled, false); equal(c.error, nil)
+    equal(c.enabled, false); equal(c.active, false); equal(c.error, nil)
     equal(h.keymap.handlers["i|<C-n>"], nil)
     equal(h.keymap.handlers["n|<C-n>"], nil)
 end)
@@ -2080,8 +2100,13 @@ test("shortcut exposes rollback failure when enabling cannot be saved", function
     assert(err:find("cannot remove key binding", 1, true))
     assert(err:find("remains active until reload", 1, true))
     equal(c.enabled, false)
+    equal(c.active, true)
     equal(c.error, err)
     assert(h.keymap.handlers["i|<C-n>"] and h.keymap.handlers["n|<C-n>"])
+    local settings_text = rendered(SettingsPicker.lines(
+        SettingsPicker.begin(h, c), 80, 14,
+        function(text, width) return text:sub(1, width) end))
+    assert(settings_text:find("Active (not saved)", 1, true))
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))

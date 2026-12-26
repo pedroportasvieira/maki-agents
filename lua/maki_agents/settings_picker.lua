@@ -4,13 +4,21 @@ local M = {}
 
 -- Structured list: rows carry a section, label, value and description so
 -- further plugin settings can be added without changing the view.
+local function shortcut_value(shortcut)
+    if shortcut.active == nil or shortcut.active == shortcut.enabled then
+        return shortcut.enabled and "Enabled" or "Disabled"
+    end
+    if shortcut.active then return "Active (not saved)" end
+    return "Unavailable"
+end
+
 local function rows_for(shortcut)
     return {
         {
             section = "Agent shortcuts",
             key = "repeat_agent",
             label = "Repeat agent shortcut",
-            value = shortcut.enabled and "Enabled" or "Disabled",
+            value = shortcut_value(shortcut),
             description = "Start a new conversation with the focused session's agent.",
             detail = "Key: Ctrl+n in normal and insert mode. Disable if it conflicts.",
         },

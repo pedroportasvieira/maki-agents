@@ -104,7 +104,8 @@ Disabling saves first, then removes only a binding installed by this shortcut;
 a failed or throwing save keeps the old binding. If removal fails after a
 successful save, the setting is not reported as applied: Settings shows an
 error that the binding remains active until reload and the session keeps its
-previous enabled state. A startup bind failure is logged and shown as an error
+previous enabled state. The settings row reports the effective binding when it
+differs from the saved setting. A startup bind failure is logged and shown as an error
 in Settings without breaking `/agent` and without needing `session_read`.
 
 Settings live in `agent-settings.json` under the Maki config directory, separate
