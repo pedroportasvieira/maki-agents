@@ -2109,5 +2109,343 @@ test("shortcut exposes rollback failure when enabling cannot be saved", function
     assert(settings_text:find("Active (not saved)", 1, true))
 end)
 
+test("manifest rejects oversized text, invalid yaml and scalar fields", function()
+    equal(Manifest.parse(nil, "x.md", decode), nil)
+    equal(Manifest.parse(string.rep("a", 65537), "x.md", decode), nil)
+    equal(Manifest.parse("---\nname: x\n---\nbody", "x.md", function() return nil, "bad yaml" end), nil)
+    equal(Manifest.parse("---\nname: x\n---\nbody", "x.md", function() return "text" end), nil)
+    for _, key in ipairs({ "description", "model", "thinking" }) do
+        local value = { name = "reviewer" }
+        value[key] = ""
+        equal(Manifest.parse("---\na: b\n---\nbody", "x.md", function() return value end), nil)
+        value[key] = "a\nb"
+        equal(Manifest.parse("---\na: b\n---\nbody", "x.md", function() return value end), nil)
+    end
+end)
+
+test("preferences validate, update and load reject bad input and non-regular files", function()
+    local h, files, directories = fake()
+    h.env = { config_dir = function() return "/config" end }
+    local invalid, invalid_err = Preferences.validate({ reviewer = { tools = {} } })
+    equal(invalid, nil); equal(invalid_err, "unsupported agent preference field")
+    local raw = fake_json(function() return {} end, function() return "encoded" end)
+    local oversized, size_err = Preferences.parse(string.rep("x", 65537), raw)
+    equal(oversized, nil); equal(size_err, "preferences must be a text file of at most 64 KiB")
+    directories["/config/agent-models.json"] = {}
+    local missing, file_err = Preferences.load(h)
+    equal(missing, nil); assert(file_err:find("expected a regular file of at most 64 KiB", 1, true))
+    directories["/config/agent-models.json"] = nil
+    files["/config/agent-models.json"] = string.rep("x", 65537)
+    missing, file_err = Preferences.load(h)
+    equal(missing, nil); assert(file_err:find("expected a regular file", 1, true))
+    files["/config/agent-models.json"] = nil
+    local bad_name, bad_name_err = Preferences.update(h, "bad/name", { model = "provider/x" })
+    equal(bad_name, nil); equal(bad_name_err, "invalid agent profile")
+    local bad_profile, bad_profile_err = Preferences.update(h, "reviewer", "model")
+    equal(bad_profile, nil); equal(bad_profile_err, "invalid agent profile")
+    local encode_fail_host = {
+        env = h.env, fs = h.fs,
+        json = fake_json(function() return {} end, function() return nil, "encode failed" end),
+    }
+    local failed, encode_err = Preferences.update(encode_fail_host, "reviewer", { model = "provider/x" })
+    equal(failed, nil); equal(encode_err, "encode failed")
+    local huge_host = {
+        env = h.env, fs = h.fs,
+        json = fake_json(function() return {} end, function() return string.rep("x", 65537) end),
+    }
+    local too_big, too_big_err = Preferences.update(huge_host, "reviewer", { model = "provider/x" })
+    equal(too_big, nil); equal(too_big_err, "preferences exceed size limit")
+end)
+
+test("settings validate manual boolean, load and save failures", function()
+    local h, files, directories = leader_host()
+    local permissive = settings_json({ ['{"repeat_agent":"yes"}'] = { repeat_agent = "yes" } })
+    permissive.schema_validator = function() return { validate = function() end } end
+    local parsed, parse_err = Settings.parse('{"repeat_agent":"yes"}', permissive)
+    equal(parsed, nil); equal(parse_err, "repeat_agent must be a boolean")
+    directories["/config/agent-settings.json"] = {}
+    local fallback, load_err = Settings.load(h)
+    equal(fallback.repeat_agent, true)
+    assert(load_err:find("expected a regular file of at most 64 KiB", 1, true))
+    directories["/config/agent-settings.json"] = nil
+    files["/config/agent-settings.json"] = string.rep("x", 65537)
+    fallback, load_err = Settings.load(h)
+    equal(fallback.repeat_agent, true); assert(load_err:find("expected a regular file", 1, true))
+    files["/config/agent-settings.json"] = nil
+    local encode_fail_host = leader_host()
+    encode_fail_host.json.encode = function() return nil, "encode failed" end
+    local saved, save_err = Settings.save(encode_fail_host, false)
+    equal(saved, nil); equal(save_err, "encode failed")
+    local huge_host = leader_host()
+    huge_host.json.encode = function() return string.rep("x", 65537) end
+    saved, save_err = Settings.save(huge_host, false)
+    equal(saved, nil); equal(save_err, "settings exceed size limit")
+end)
+
+test("session hint reports unreadable snapshot", function()
+    local h, files = fake()
+    local id = assert(Session.start(h, plain()))
+    files["/state/" .. id .. "/primary-agent-v1"] = "broken"
+    local logged
+    h.log.error = function(msg) logged = msg end
+    local hint = Session.hint(h, { session_id = id })
+    assert(hint:find("could not be read", 1, true))
+    assert(logged and logged:find("maki-agents: ", 1, true))
+end)
+
+test("state snapshot rejects non-regular and oversized payloads", function()
+    local h, files, directories = fake()
+    directories["/state/s1/primary-agent-v1"] = {}
+    local record, err = State.load(h, "s1")
+    equal(record, nil); assert(err:find("invalid agent session snapshot file", 1, true))
+    directories["/state/s1/primary-agent-v1"] = nil
+    files["/state/s1/primary-agent-v1"] = "x"
+    h.fs.read = function() return string.rep("a", 131073) end
+    record, err = State.load(h, "s1")
+    equal(record, nil); equal(err, "invalid agent session snapshot")
+end)
+
+test("model editor handles single keys, ignores control keys and navigates up", function()
+    local h = { model = native_models() }
+    local e = assert(ModelPicker.begin(h, plain()))
+    ModelPicker.event(h, e, { type = "key", key = "p" })
+    equal(e.query, "p")
+    ModelPicker.event(h, e, { type = "key", key = "\1" })
+    equal(e.query, "p")
+    ModelPicker.event(h, e, { type = "key", key = "<Down>" })
+    equal(e.index, 2)
+    ModelPicker.event(h, e, { type = "key", key = "<Up>" })
+    equal(e.index, 1)
+end)
+
+test("shortcut logs action failures and enable bind or save failures", function()
+    local h = leader_host()
+    local errors = {}
+    h.log.error = function(msg) errors[#errors + 1] = msg end
+    Shortcut.attach(h, function() error("repeat boom") end, true)
+    local falls = press(h.keymap, "i", "<C-n>", { input = { text = "" } })
+    equal(falls, 0)
+    assert(#errors == 1 and errors[1]:find("repeat agent failed", 1, true)
+        and errors[1]:find("repeat boom", 1, true))
+    local h2 = leader_host()
+    local errors2 = {}
+    h2.log.error = function(msg) errors2[#errors2 + 1] = msg end
+    local c2 = Shortcut.attach(h2, function() end, false)
+    h2.keymap.set = function() error("conflict") end
+    local ok, err = c2.set_enabled(true)
+    equal(ok, nil)
+    assert(err:find("Cannot bind <C-n>", 1, true) and err:find("conflict", 1, true))
+    equal(c2.error, err); equal(c2.enabled, false); equal(c2.active, false)
+    assert(#errors2 == 1 and errors2[1]:find("Cannot bind <C-n>", 1, true))
+    equal(h2.keymap.handlers["i|<C-n>"], nil)
+    local h3 = leader_host()
+    local c3 = Shortcut.attach(h3, function() end, true)
+    h3.fs.atomic_write = function() return nil, "disk error" end
+    ok, err = c3.set_enabled(true)
+    equal(ok, nil)
+    assert(err:find("Cannot save settings: disk error", 1, true))
+    assert(err:find("binding remains active until reload", 1, true))
+    equal(c3.enabled, true); equal(c3.active, true); equal(c3.error, err)
+    assert(h3.keymap.handlers["i|<C-n>"] and h3.keymap.handlers["n|<C-n>"])
+end)
+
+test("settings picker Home End, toggle failure and compact detail layouts", function()
+    local h = leader_host()
+    local c = Shortcut.attach(h, function() end, true)
+    local editor = SettingsPicker.begin(h, c)
+    SettingsPicker.event(h, editor, { type = "key", key = "<CR>" })
+    assert(editor.notice)
+    SettingsPicker.event(h, editor, { type = "key", key = "<Home>" })
+    equal(editor.index, 1); equal(editor.notice, nil)
+    SettingsPicker.event(h, editor, { type = "key", key = "<CR>" })
+    assert(editor.notice)
+    SettingsPicker.event(h, editor, { type = "key", key = "<End>" })
+    equal(editor.index, 1); equal(editor.notice, nil)
+    c.set_enabled = function() return nil, "disk full" end
+    SettingsPicker.event(h, editor, { type = "key", key = "<CR>" })
+    equal(editor.notice.kind, "Error"); equal(editor.notice.text, "disk full")
+    local error_text = rendered(SettingsPicker.lines(editor, 80, 14,
+        function(text, width) return text:sub(1, width) end))
+    assert(error_text:find("Error: disk full", 1, true))
+
+    local h2 = leader_host()
+    local c2 = Shortcut.attach(h2, function() end, true)
+    local e2 = SettingsPicker.begin(h2, c2)
+    local function render_height(height)
+        return rendered(SettingsPicker.lines(e2, 80, height,
+            function(text, width) return text:sub(1, width) end))
+    end
+    local six = render_height(6)
+    assert(six:find("Start a new conversation", 1, true))
+    assert(six:find("Key: Ctrl+n", 1, true))
+    local five = render_height(5)
+    assert(five:find("Start a new conversation", 1, true))
+    assert(not five:find("Key: Ctrl+n", 1, true))
+end)
+
+test("picker reports missing interactive window and one-line empty catalogue", function()
+    local host = picker_host({ "<Esc>" })
+    host.ui.open_win = function() return nil end
+    local flashed
+    host.ui.flash = function(msg) flashed = msg end
+    Picker.open(host, {}, {}, {}, function() error("must not select") end)
+    assert(flashed and flashed:find("requires an interactive Maki window", 1, true))
+
+    local tiny, info = picker_host({ "<Esc>" }, { cols = 20, rows = 2 })
+    Picker.open(tiny, {}, {}, {}, function() error("must not select") end)
+    local closed = info()
+    equal(closed, true)
+    local _, rows = info()
+    equal(#rows, 1)
+    assert(rendered(rows):find("default", 1, true))
+end)
+
+test("picker wraps wide glyphs at one column and navigates up", function()
+    local host, info = picker_host({ "<End>", "<Esc>" }, { cols = 6, rows = 10 })
+    host.ui.truncate_text = cell_truncate
+    host.ui.display_width = cell_width
+    Picker.open(host, {}, {}, {
+        { scope = "user", path = "/東/agents", status = "scanned" },
+    }, function() error("must not select") end)
+    local closed, rows = info()
+    equal(closed, true)
+    assert(rendered(rows):find("東", 1, true))
+
+    local up_host = picker_host({ "<Down>", "<Up>", "<C-p>", "<CR>" })
+    local a = plain(); a.scope = "user"
+    local selected
+    Picker.open(up_host, { a }, {}, {}, function(agent) selected = agent.name end)
+    equal(selected, "default")
+end)
+
+test("picker flashes configure and async failures", function()
+    local host = picker_host({ "<Down>", "<Tab>", "<Esc>" })
+    local flashed
+    host.ui.flash = function(msg) flashed = msg end
+    local a = plain(); a.scope = "user"
+    Picker.open(host, { a }, {}, {}, function() error("must not select") end,
+        function() return true end)
+    assert(flashed and flashed:find("Cannot configure model", 1, true))
+    assert(flashed:find("unavailable", 1, true))
+
+    local broken, info = picker_host({ "<Esc>" })
+    local flash2, logged
+    broken.ui.flash = function(msg) flash2 = msg end
+    broken.log.error = function(err) logged = err end
+    broken.ui.display_width = function() error("draw boom") end
+    Picker.open(broken, { a }, {}, {}, function() error("must not select") end)
+    equal(info(), true)
+    assert(flash2 and flash2:find("Agent picker failed; see Maki log", 1, true))
+    assert(logged and logged:find("draw boom", 1, true))
+end)
+
+test("plugin entrypoint installs commands through Maki global", function()
+    local h, files, directories, sessions, events, f = setup_host()
+    local ok, err = pcall(function()
+        _G.maki = h
+        package.loaded["maki_agents"] = nil
+        local chunk = assert(loadfile("plugin/maki-agents.lua"))
+        chunk()
+        assert(f.commands["/agent"] and f.commands["/agent-new"])
+        assert(h.keymap.handlers["i|<C-n>"] and h.keymap.handlers["n|<C-n>"])
+    end)
+    _G.maki = nil
+    package.loaded["maki_agents"] = nil
+    assert(ok, err)
+end)
+
+test("plugin completion suggests discovered agents", function()
+    local h, files, directories = setup_host()
+    directories["/home/test/.agents/agents"] = { { "reviewer.md", "file" } }
+    files["/home/test/.agents/agents/reviewer.md"] = "R"
+    local autocmds, decorated = {}, nil
+    local original = h.api.create_autocmd
+    h.api.create_autocmd = function(ev, spec)
+        autocmds[ev] = spec.callback
+        return original(ev, spec)
+    end
+    h.ui.input_decorate = function(opts) decorated = opts; return { version = opts.version } end
+    with_maki(h, function()
+        assert(autocmds.InputChanged)
+        autocmds.InputChanged({ data = {
+            text = "/agent rev", cursor = 10, version = 1, session_id = "s",
+        } })
+        assert(decorated and #decorated.marks > 0)
+        assert(decorated.marks[1].virt_text[1][1]:find("iewer", 1, true))
+    end)
+end)
+
+test("agent-new without a focused session flashes", function()
+    local h, files, directories, sessions, events, f = setup_host()
+    with_maki(h, function()
+        f.commands["/agent-new"].handler({ fargs = {} })
+        equal(#sessions, 0)
+        assert(f.flashes[#f.flashes]:find("No focused session", 1, true))
+    end)
+end)
+
+test("registered picker configures model preferences and reports save failures", function()
+    local function configured_host(fail_write)
+        local h, files, directories, sessions, _, f = setup_host()
+        directories["/home/test/.agents/agents"] = { { "reviewer.md", "file" } }
+        files["/home/test/.agents/agents/reviewer.md"] = "R"
+        local stored = {}
+        h.json = fake_json(function(text)
+            if text == "encoded" then return stored end
+            return nil, "invalid preferences JSON"
+        end, function(value)
+            stored = value
+            return "encoded"
+        end)
+        if fail_write then
+            h.fs.atomic_write = function() return nil, "disk error" end
+        end
+        local keys = {
+            "<Down>", "<Tab>", { type = "paste", text = "provider/z" }, "<CR>", "<CR>", "<Esc>",
+        }
+        local index, closed, rows = 0, false, {}
+        h.ui.buf = function()
+            return { set_lines = function(_, lines) rows = lines end }
+        end
+        h.ui.open_win = function(_, options)
+            return {
+                width = math.max(1, options.width - 2),
+                height = math.max(1, options.height - 2),
+                recv = function()
+                    index = index + 1
+                    local item = keys[index]
+                    if type(item) == "table" then return item end
+                    if item then return { type = "key", key = item } end
+                end,
+                close = function() closed = true end,
+            }
+        end
+        h.model = native_models()
+        return h, files, sessions, f, function() return closed, rows, stored end
+    end
+
+    local h, files, sessions, f, inspect = configured_host(false)
+    with_maki(h, function()
+        f.commands["/agent"].handler({ fargs = {} })
+        local closed, rows, stored = inspect()
+        equal(closed, true); equal(#sessions, 0)
+        equal(stored.reviewer.model, "provider/z"); equal(stored.reviewer.thinking, "inherit")
+        equal(files["/config/agent-models.json"], "encoded")
+        assert(f.flashes[#f.flashes]:find("Model preferences saved", 1, true))
+        assert(rendered(rows):find("provider/z", 1, true))
+    end)
+
+    local h2, files2, sessions2, f2, inspect2 = configured_host(true)
+    with_maki(h2, function()
+        f2.commands["/agent"].handler({ fargs = {} })
+        local closed, rows, stored = inspect2()
+        equal(closed, true); equal(#sessions2, 0)
+        equal(files2["/config/agent-models.json"], nil)
+        assert(f2.flashes[#f2.flashes]:find("Cannot save model preferences", 1, true))
+        assert(f2.flashes[#f2.flashes]:find("disk error", 1, true))
+        assert(rendered(rows):find("Cannot save model preferences", 1, true))
+    end)
+end)
+
 print(string.format("%d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

@@ -92,9 +92,10 @@ function M.open(host, agents, errors, locations, on_select, on_configure, opts)
     local terminal = ui.terminal_size()
     local outer_width = math.max(1, math.min(MAX_WIDTH, terminal.cols - 4))
     -- Window options include the border; win.height is the content height.
-    local desired = empty_catalog
-        and (4 + #empty_content(ui, math.max(1, outer_width - 2), locations, errors, home))
-        or (8 + #items + (#errors > 0 and 1 or 0))
+    local desired = 8 + #items + (#errors > 0 and 1 or 0)
+    if empty_catalog then
+        desired = 4 + #empty_content(ui, math.max(1, outer_width - 2), locations, errors, home)
+    end
     local outer_height = math.max(1, math.min(MAX_HEIGHT, terminal.rows - 4, desired))
 
     local shortcut = opts and opts.shortcut

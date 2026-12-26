@@ -142,11 +142,10 @@ function M.lines(editor, width, height, fit, ui)
     local reserved_details = #detail_lines + (detail_blank and 1 or 0)
     local capacity = math.max(1, rows_budget - reserved_details)
 
-    editor.offset = math.max(1, math.min(editor.offset, math.max(1, #rows - capacity + 1)))
-    if editor.index < editor.offset then editor.offset = editor.index end
-    if editor.index >= editor.offset + capacity then
-        editor.offset = editor.index - capacity + 1
-    end
+    local limit = math.max(1, #rows - capacity + 1)
+    local low = math.max(1, math.min(editor.index - capacity + 1, limit))
+    local high = math.max(1, math.min(editor.index, limit))
+    editor.offset = math.max(low, math.min(editor.offset, high))
 
     if section_count > 0 then add(selected.section or rows[1].section, "bold") end
     for i = editor.offset, math.min(#rows, editor.offset + capacity - 1) do
